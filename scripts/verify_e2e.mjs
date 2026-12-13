@@ -1,12 +1,14 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
-const PROJECT_ROOT = path.resolve('C:/Users/yugao/.gemini/antigravity/scratch/shanhai-beasts-h5');
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const PROJECT_ROOT = path.resolve(__dirname, '..');
 const SCREENSHOT_DIR =
-  process.env.SCREENSHOT_DIR ||
-  'C:/Users/yugao/.gemini/antigravity/brain/83ee288b-8579-4e8e-a839-0469c42f7963';
+  process.env.SCREENSHOT_DIR || path.join(PROJECT_ROOT, '.e2e-screenshots');
 const PREVIEW_URL = 'http://localhost:4173';
 
 function findBrowserExecutable() {
