@@ -74,7 +74,10 @@ export const SKILLS: SkillDef[] = [
     type: 'passive',
     target: 'self',
     multiplier: 0,
-    effects: [{ kind: 'buff_atk', chance: 1, value: 0.15, duration: 99 }],
+    effects: [
+      { kind: 'buff_atk', chance: 1, value: 0.15, duration: 99 },
+      { kind: 'lifesteal', chance: 1, value: 0.2, duration: 99 },
+    ],
     vfxStyle: 'ink',
   },
 
@@ -108,7 +111,7 @@ export const SKILLS: SkillDef[] = [
   {
     id: 'sk_qiongqi_passive',
     name: '惩善扬恶',
-    description: '洞察破绽，提升自身暴击感知并强化对后排目标的追猎威力。',
+    description: '洞察破绽，常驻提升10%攻击与8%暴击，且对后排目标造成的伤害额外提升10%。',
     type: 'passive',
     target: 'self',
     multiplier: 0,
@@ -229,7 +232,10 @@ export const SKILLS: SkillDef[] = [
     type: 'passive',
     target: 'self',
     multiplier: 0,
-    effects: [{ kind: 'buff_atk', chance: 1, value: 0.12, duration: 99 }],
+    effects: [
+      { kind: 'buff_atk', chance: 1, value: 0.12, duration: 99 },
+      { kind: 'buff_def', chance: 1, value: 0.1, duration: 99 },
+    ],
     vfxStyle: 'jade',
   },
 
@@ -373,7 +379,7 @@ export const SKILLS: SkillDef[] = [
   {
     id: 'sk_qinglong_passive',
     name: '木德生机',
-    description: '东方甲乙木之精，常驻提升12%攻击力并在攻伐间生生不息。',
+    description: '东方甲乙木之精，常驻提升12%攻击力，每次自身行动结束后回复3%最大生命。',
     type: 'passive',
     target: 'self',
     multiplier: 0,
@@ -411,7 +417,7 @@ export const SKILLS: SkillDef[] = [
   {
     id: 'sk_zhuque_passive',
     name: '涅槃余烬',
-    description: '司掌南方丙丁火，提升12%攻击力，烈焰永不熄灭。',
+    description: '司掌南方丙丁火，提升12%攻击力，并使施加的灼烧持续伤害额外提升20%。',
     type: 'passive',
     target: 'self',
     multiplier: 0,
@@ -562,7 +568,7 @@ export const SKILLS: SkillDef[] = [
   {
     id: 'sk_xiangliu_passive',
     name: '所经成泽',
-    description: '血污之处草木不生，提升自身10%攻击并强化剧毒蔓延。',
+    description: '血污之处草木不生，提升自身10%攻击力，并使施加的剧毒持续伤害额外提升20%。',
     type: 'passive',
     target: 'self',
     multiplier: 0,

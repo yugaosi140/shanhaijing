@@ -113,6 +113,12 @@ export function computeBeastStats(
     extraDefPct += (bonus.defPct ?? 0) * artScale;
     extraSpdFlat += Math.round((bonus.spdFlat ?? 0) * artScale);
     extraCritPct += (bonus.critPct ?? 0) * artScale;
+    if (equippedArtifact.def.passiveKind === 'crit_amp') {
+      extraCritDmgPct +=
+        equippedArtifact.def.effectBaseValue +
+        Math.max(0, equippedArtifact.level - 1) *
+          equippedArtifact.def.effectPerLevel;
+    }
   }
 
   if (realmRelics && realmRelics.length > 0) {
@@ -160,8 +166,12 @@ export function computeBeastStats(
         extraSpdFlat += entry.setDef.bonus2.spdFlat ?? 0;
         extraCritPct += entry.setDef.bonus2.critPct ?? 0;
       }
-      if (entry.has4pc && entry.setDef.bonus4Kind === 'start_rage_spd') {
-        extraSpdFlat += 8;
+      if (entry.has4pc) {
+        if (entry.setDef.bonus4Kind === 'start_rage_spd') {
+          extraSpdFlat += 8;
+        } else if (entry.setDef.bonus4Kind === 'crit_dmg_amp') {
+          extraCritDmgPct += 30;
+        }
       }
     }
   }

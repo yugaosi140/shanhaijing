@@ -27,6 +27,8 @@ const RUNE_RARITY_MULT: Record<Rarity, number> = {
   SP: 2.8,
 };
 
+let runeUidSeq = 0;
+
 export function rollRune(
   rng: () => number = Math.random,
   minRarity?: Rarity,
@@ -74,12 +76,13 @@ export function rollRune(
       break;
   }
 
+  runeUidSeq += 1;
   const suffix = Math.floor(rng() * 1e9)
     .toString(36)
     .padStart(5, '0');
 
   return {
-    uid: `rune_${Date.now()}_${suffix}`,
+    uid: `rune_${Date.now()}_${runeUidSeq}_${suffix}`,
     slot,
     setId,
     rarity,

@@ -21,10 +21,12 @@ import { computeBeastStats, getActiveBonds, getActiveCombos } from './statsCalcu
 
 interface SimBuff extends BattleBuff {
   dotDamage?: number;
+  appliedThisTurn?: boolean;
 }
 
 interface SimUnit extends BattleUnitState {
   buffs: SimBuff[];
+  passiveLifesteal?: number;
   hasRound1RuneShield?: boolean;
   hasRoundEndRuneRegen?: boolean;
 }
@@ -96,17 +98,26 @@ function createSimUnit(
     sectTech,
   );
 
-  const hpScale =
-    statScale *
-    (side === 'ally' && options?.realmHpBonusPct
+  const hasSpringRelic = Boolean(
+    options?.realmRelics?.some((r) => r.id === '_spring_hp_bonus'),
+  );
+  const realmHpBonus =
+    side === 'ally' &&
+    !hasSpringRelic &&
+    typeof options?.realmHpBonusPct === 'number' &&
+    Number.isFinite(options.realmHpBonusPct) &&
+    options.realmHpBonusPct > 0
       ? 1 + options.realmHpBonusPct / 100
-      : 1);
+      : 1;
+  const hpScale = statScale * realmHpBonus;
   const atkDefScale =
     statScale <= 2 ? statScale : Math.min(1.5, 1 + (statScale - 1) * 0.05);
 
   let maxHp = Math.max(1, Math.round(stats.maxHp * hpScale));
   let atk = Math.max(1, Math.round(stats.atk * atkDefScale));
   let def = Math.max(1, Math.round(stats.def * atkDefScale));
+  let crit = stats.crit;
+  let passiveLifesteal = 0;
 
   const passiveSkill = template ? SKILL_MAP[template.passiveSkillId] : undefined;
   if (passiveSkill) {
@@ -115,12 +126,17 @@ function createSimUnit(
         atk = Math.max(1, Math.round(atk * (1 + eff.value)));
       } else if (eff.kind === 'buff_def') {
         def = Math.max(1, Math.round(def * (1 + eff.value)));
+      } else if (eff.kind === 'lifesteal') {
+        passiveLifesteal += eff.value;
       }
+    }
+    if (passiveSkill.id === 'sk_qiongqi_passive') {
+      crit = Math.min(0.95, Number((crit + 0.08).toFixed(4)));
     }
   }
 
   let startRage = getStartingRage(passiveSkill);
-  let critDmg = stats.critDmg;
+  const critDmg = stats.critDmg;
   let hasRound1RuneShield = false;
   let hasRoundEndRuneRegen = false;
 
@@ -139,8 +155,6 @@ function createSimUnit(
         Math.max(0, equippedArtifact.level - 1) * equippedArtifact.def.effectPerLevel;
       if (equippedArtifact.def.passiveKind === 'team_rage_start') {
         startRage += Math.round(artVal);
-      } else if (equippedArtifact.def.passiveKind === 'crit_amp') {
-        critDmg = Number((critDmg + artVal / 100).toFixed(4));
       }
     }
     if (beastRunes && beastRunes.length > 0) {
@@ -148,9 +162,6 @@ function createSimUnit(
       for (const entry of setBonuses) {
         if (!entry.has4pc) continue;
         switch (entry.setDef.bonus4Kind) {
-          case 'crit_dmg_amp':
-            critDmg = Number((critDmg + 0.3).toFixed(4));
-            break;
           case 'round1_shield':
             hasRound1RuneShield = true;
             break;
@@ -180,7 +191,7 @@ function createSimUnit(
     atk,
     def,
     spd: stats.spd,
-    crit: stats.crit,
+    crit,
     critDmg,
     rage: Math.min(100, startRage),
     maxRage: 100,
@@ -188,6 +199,7 @@ function createSimUnit(
     buffs: [],
     alive: true,
     skin: beast.skin,
+    passiveLifesteal,
     hasRound1RuneShield,
     hasRoundEndRuneRegen,
     visual: template?.visual ?? {
@@ -307,6 +319,7 @@ function upsertBuff(
   value: number,
   turns: number,
   dotDamage?: number,
+  appliedThisTurn?: boolean,
 ): void {
   const existing = target.buffs.find((b) => b.kind === kind);
   if (existing) {
@@ -315,9 +328,12 @@ function upsertBuff(
     if (dotDamage !== undefined) {
       existing.dotDamage = Math.max(existing.dotDamage ?? 0, dotDamage);
     }
+    if (appliedThisTurn) {
+      existing.appliedThisTurn = true;
+    }
     return;
   }
-  target.buffs.push({ kind, value, turns, dotDamage });
+  target.buffs.push({ kind, value, turns, dotDamage, appliedThisTurn });
 }
 
 export function simulateBattle(
@@ -449,6 +465,7 @@ export function simulateBattle(
     const avgCritDmg =
       casters.reduce((sum, c) => sum + c.critDmg, 0) / casters.length;
     const leadCaster = casters[0];
+    let comboDamageTotal = 0;
 
     for (const target of aliveEnemies) {
       if (!target.alive) continue;
@@ -482,6 +499,7 @@ export function simulateBattle(
       target.shield -= shieldAbsorbed;
       target.hp = Math.max(0, target.hp - (dmg - shieldAbsorbed));
       totalDamageDealt += dmg;
+      comboDamageTotal += dmg;
 
       if (target.hp > 0) {
         target.rage = Math.min(target.maxRage, target.rage + 20);
@@ -508,6 +526,28 @@ export function simulateBattle(
           round,
           unitUid: target.uid,
           killerUid: leadCaster.uid,
+        });
+      }
+    }
+
+    if (artifactKind === 'lifesteal_aura' && comboDamageTotal > 0) {
+      const auraPct = artifactVal / 100;
+      const perCasterShare = comboDamageTotal / casters.length;
+      for (const caster of casters) {
+        if (!caster.alive || caster.hp >= caster.maxHp) continue;
+        const healAmt = Math.max(
+          1,
+          Math.round(perCasterShare * auraPct * healAmpMult),
+        );
+        caster.hp = Math.min(caster.maxHp, caster.hp + healAmt);
+        events.push({
+          type: 'heal',
+          round,
+          sourceUid: caster.uid,
+          targetUid: caster.uid,
+          amount: healAmt,
+          targetHpAfter: caster.hp,
+          targetMaxHp: caster.maxHp,
         });
       }
     }
@@ -559,24 +599,40 @@ export function simulateBattle(
       const turns = effectKind === 'stun' ? 1 : 2;
       const value =
         effectKind === 'stun' ? 1 : effectKind === 'debuff_def' ? 0.22 : 0.18;
-      const burnMult = artifactKind === 'burn_amp' ? 1 + artifactVal / 100 : 1;
-      for (const target of aliveEnemies) {
-        if (!target.alive) continue;
-        if (effectKind === 'stun' && rng() > 0.45) continue;
-        const dotDmg =
-          effectKind === 'burn' || effectKind === 'poison'
-            ? Math.max(1, Math.round(avgAtk * value * 2.2 * burnMult))
-            : undefined;
-        upsertBuff(target, effectKind, value, turns, dotDmg);
-        events.push({
-          type: 'status',
-          round,
-          sourceUid: leadCaster.uid,
-          targetUid: target.uid,
-          kind: effectKind,
-          value,
-          turns,
-        });
+      if (effectKind === 'buff_atk' || effectKind === 'buff_def') {
+        for (const ally of allyUnits) {
+          if (!ally.alive) continue;
+          upsertBuff(ally, effectKind, value, turns);
+          events.push({
+            type: 'status',
+            round,
+            sourceUid: leadCaster.uid,
+            targetUid: ally.uid,
+            kind: effectKind,
+            value,
+            turns,
+          });
+        }
+      } else {
+        const burnMult = artifactKind === 'burn_amp' ? 1 + artifactVal / 100 : 1;
+        for (const target of aliveEnemies) {
+          if (!target.alive) continue;
+          if (effectKind === 'stun' && rng() > 0.45) continue;
+          const dotDmg =
+            effectKind === 'burn' || effectKind === 'poison'
+              ? Math.max(1, Math.round(avgAtk * value * 2.2 * burnMult))
+              : undefined;
+          upsertBuff(target, effectKind, value, turns, dotDmg);
+          events.push({
+            type: 'status',
+            round,
+            sourceUid: leadCaster.uid,
+            targetUid: target.uid,
+            kind: effectKind,
+            value,
+            turns,
+          });
+        }
       }
     }
   };
@@ -622,8 +678,11 @@ export function simulateBattle(
     }
 
     // Start-of-round relic / Nuwashi regen
-    const roundRegenPct =
-      relicRoundHealPct + (artifactKind === 'heal_amp' ? 3 : 0);
+    const nuwashiRegenPct =
+      artifactKind === 'heal_amp' && equippedArtifact
+        ? Math.min(8, 3 + Math.max(0, equippedArtifact.level - 1) * 0.3)
+        : 0;
+    const roundRegenPct = relicRoundHealPct + nuwashiRegenPct;
     if (roundRegenPct > 0 && allyUnits.length > 0) {
       const sourceUid = allyUnits[0].uid;
       for (const ally of allyUnits) {
@@ -733,7 +792,8 @@ export function simulateBattle(
             actor.side === 'ally' && artifactKind === 'lifesteal_aura'
               ? artifactVal / 100
               : 0;
-          const lifestealPct = baseLifestealPct + auraLifestealPct;
+          const lifestealPct =
+            baseLifestealPct + (actor.passiveLifesteal ?? 0) + auraLifestealPct;
 
           for (const eff of skill.effects) {
             if (eff.kind === 'lifesteal') continue;
@@ -761,6 +821,12 @@ export function simulateBattle(
                   executeMult = 1 + artifactVal / 100;
                 }
 
+                const backRowMult =
+                  template?.passiveSkillId === 'sk_qiongqi_passive' &&
+                  target.slotIndex >= 2
+                    ? 1.1
+                    : 1;
+
                 const dmg = Math.max(
                   1,
                   Math.round(
@@ -770,6 +836,7 @@ export function simulateBattle(
                       advMult *
                       critMult *
                       executeMult *
+                      backRowMult *
                       variance,
                   ),
                 );
@@ -944,7 +1011,7 @@ export function simulateBattle(
               for (const t of buffTargets) {
                 if (!t.alive) continue;
                 if (rng() > eff.chance) continue;
-                upsertBuff(t, eff.kind, eff.value, turns);
+                upsertBuff(t, eff.kind, eff.value, turns, undefined, t.uid === actor.uid);
                 events.push({
                   type: 'status',
                   round,
@@ -968,12 +1035,24 @@ export function simulateBattle(
                 actor.side === 'ally' && artifactKind === 'burn_amp'
                   ? 1 + artifactVal / 100
                   : 1;
+              const passiveDotMult =
+                (eff.kind === 'poison' &&
+                  template?.passiveSkillId === 'sk_xiangliu_passive') ||
+                (eff.kind === 'burn' &&
+                  template?.passiveSkillId === 'sk_zhuque_passive')
+                  ? 1.2
+                  : 1;
               for (const t of targets) {
                 if (!t.alive) continue;
                 if (rng() > eff.chance) continue;
                 const dotDmg =
                   eff.kind === 'burn' || eff.kind === 'poison'
-                    ? Math.max(1, Math.round(actorAtk * eff.value * 2.2 * burnMult))
+                    ? Math.max(
+                        1,
+                        Math.round(
+                          actorAtk * eff.value * 2.2 * burnMult * passiveDotMult,
+                        ),
+                      )
                     : undefined;
                 upsertBuff(t, eff.kind, eff.value, turns, dotDmg);
                 events.push({
@@ -989,11 +1068,37 @@ export function simulateBattle(
             }
           }
         }
+
+        if (
+          template?.passiveSkillId === 'sk_qinglong_passive' &&
+          actor.alive &&
+          actor.hp < actor.maxHp
+        ) {
+          const healScale = actor.side === 'ally' ? healAmpMult : 1;
+          const healAmt = Math.max(
+            1,
+            Math.round(actor.maxHp * 0.03 * healScale),
+          );
+          actor.hp = Math.min(actor.maxHp, actor.hp + healAmt);
+          events.push({
+            type: 'heal',
+            round,
+            sourceUid: actor.uid,
+            targetUid: actor.uid,
+            amount: healAmt,
+            targetHpAfter: actor.hp,
+            targetMaxHp: actor.maxHp,
+          });
+        }
       }
 
       // Tick down actor's buffs at end of turn
       actor.buffs = actor.buffs
-        .map((b) => ({ ...b, turns: b.turns - 1 }))
+        .map((b) =>
+          b.appliedThisTurn
+            ? { ...b, appliedThisTurn: undefined }
+            : { ...b, turns: b.turns - 1 },
+        )
         .filter((b) => b.turns > 0);
 
       tryTriggerComboUlt(round);

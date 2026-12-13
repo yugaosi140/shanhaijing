@@ -6,6 +6,7 @@ import {
   BEASTS,
   BEAST_MAP,
   CHAPTER_STAGES,
+  COMBO_ULTS,
   QUESTS,
   REALM_DIFFICULTY_META,
   RELIC_MAP,
@@ -18,8 +19,10 @@ import {
   calculateRebirthRefund,
   computeBeastStats,
   computeRunePowerScore,
+  computeTeamPower,
   generateMerchantOffers,
   generateSecretRealmMap,
+  getActiveCombos,
   getBeastEquippedRunes,
   getExpCostForLevel,
   getStarUpCost,
@@ -29,6 +32,7 @@ import {
   rollSummon,
 } from '../engine';
 import type {
+  ActiveTab,
   ArtifactDef,
   AudioSettings,
   BattleSnapshot,
@@ -42,21 +46,27 @@ import type {
   OwnedBeast,
   OwnedRune,
   QuestMetric,
+  Rarity,
+  RealmMerchantOffer,
   RelicDef,
   RuneSetId,
   RuneSlot,
   SecretRealmDifficulty,
   SecretRealmNode,
   SecretRealmNodeKind,
+  SecretRealmRun,
   SectTechState,
 } from '../types/game';
 
 export const SAVE_STORAGE_KEY = 'shanhai_beasts_h5_save_v1';
 export const SAVE_VERSION = 1;
 
+let uidSequence = 0;
+
 function createUid(prefix: string, now: number, index = 0): string {
+  uidSequence = (uidSequence + 1) % 1000000;
   const rand = Math.random().toString(36).slice(2, 7);
-  return `${prefix}_${now}_${index}_${rand}`;
+  return `${prefix}_${now}_${index}_${uidSequence}_${rand}`;
 }
 
 function pickStarterTemplates() {
@@ -83,6 +93,79 @@ function pickStarterTemplates() {
 
 const VALID_RUNE_SLOTS: RuneSlot[] = ['jiao', 'zhao', 'yu', 'jia'];
 const VALID_RUNE_SETS: RuneSetId[] = ['pojun', 'xuanming', 'jifeng', 'niepan'];
+const VALID_RARITIES: Rarity[] = ['R', 'SR', 'SSR', 'UR', 'SP'];
+const VALID_SKINS: BeastSkin[] = ['classic', 'gilded', 'ink'];
+const VALID_TABS: ActiveTab[] = [
+  'home',
+  'summon',
+  'beasts',
+  'formation',
+  'dungeon',
+  'codex',
+];
+const VALID_REALM_DIFFICULTIES: SecretRealmDifficulty[] = [
+  'normal',
+  'hard',
+  'abyss',
+];
+const VALID_REALM_NODE_KINDS: SecretRealmNodeKind[] = [
+  'battle',
+  'elite',
+  'relic',
+  'spring',
+  'merchant',
+  'boss',
+];
+const DATE_STRING_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function toFiniteInt(
+  val: unknown,
+  fallback: number,
+  min = 0,
+  max = Number.MAX_SAFE_INTEGER
+): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(val)));
+}
+
+function toFiniteNumber(
+  val: unknown,
+  fallback: number,
+  min = 0,
+  max = Number.MAX_SAFE_INTEGER
+): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, val));
+}
+
+function dedupeStrings(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string' && item.length > 0 && !seen.has(item)) {
+      seen.add(item);
+      result.push(item);
+    }
+  }
+  return result;
+}
+
+export function applyDailyResetIfNeeded(
+  state: GameState,
+  todayStr = getTodayDateString()
+): GameState {
+  if (state.lastDailyResetDate === todayStr) {
+    return state;
+  }
+  return {
+    ...state,
+    fastIdleUsesToday: 0,
+    worldBossAttemptsToday: 0,
+    arenaWinsToday: 0,
+    lastDailyResetDate: todayStr,
+  };
+}
 
 function createStarterRunes(now: number): OwnedRune[] {
   return [
@@ -218,27 +301,175 @@ export function createInitialState(now = Date.now()): GameState {
       idleLv: 0,
       critLv: 0,
     },
+    lastDailyResetDate: getTodayDateString(now),
+  };
+}
+
+function sanitizeSecretRealm(raw: unknown): SecretRealmRun | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as Partial<SecretRealmRun>;
+  if (!Array.isArray(candidate.nodes) || candidate.nodes.length === 0) {
+    return null;
+  }
+
+  const seenNodeIds = new Set<string>();
+  const validNodes: SecretRealmNode[] = [];
+  for (const rawNode of candidate.nodes) {
+    if (!rawNode || typeof rawNode !== 'object') continue;
+    const n = rawNode as Partial<SecretRealmNode>;
+    if (
+      typeof n.id !== 'string' ||
+      n.id.length === 0 ||
+      seenNodeIds.has(n.id) ||
+      typeof n.layer !== 'number' ||
+      !Number.isInteger(n.layer) ||
+      n.layer < 0 ||
+      n.layer > 4 ||
+      typeof n.index !== 'number' ||
+      !Number.isFinite(n.index) ||
+      n.index < 0 ||
+      !n.kind ||
+      !VALID_REALM_NODE_KINDS.includes(n.kind) ||
+      typeof n.title !== 'string' ||
+      typeof n.completed !== 'boolean' ||
+      typeof n.unlocked !== 'boolean'
+    ) {
+      continue;
+    }
+    seenNodeIds.add(n.id);
+    validNodes.push({
+      id: n.id,
+      layer: n.layer as 0 | 1 | 2 | 3 | 4,
+      index: Math.floor(n.index),
+      kind: n.kind,
+      title: n.title,
+      completed: n.completed,
+      unlocked: n.unlocked,
+    });
+  }
+
+  if (validNodes.length === 0) return null;
+
+  const difficulty: SecretRealmDifficulty =
+    candidate.difficulty && VALID_REALM_DIFFICULTIES.includes(candidate.difficulty)
+      ? candidate.difficulty
+      : 'normal';
+
+  const relicIds = dedupeStrings(candidate.relicIds).filter((id) =>
+    Boolean(RELIC_MAP[id])
+  );
+  const rawPending = Array.isArray(candidate.pendingRelicChoices)
+    ? dedupeStrings(candidate.pendingRelicChoices).filter((id) =>
+        Boolean(RELIC_MAP[id])
+      )
+    : [];
+  const pendingRelicChoices = rawPending.length > 0 ? rawPending : null;
+
+  let merchantOffers: RealmMerchantOffer[] | null = null;
+  if (Array.isArray(candidate.merchantOffers)) {
+    const validOffers: RealmMerchantOffer[] = [];
+    const seenOfferIds = new Set<string>();
+    for (const rawOffer of candidate.merchantOffers) {
+      if (!rawOffer || typeof rawOffer !== 'object') continue;
+      const o = rawOffer as Partial<RealmMerchantOffer>;
+      if (
+        typeof o.id !== 'string' ||
+        o.id.length === 0 ||
+        seenOfferIds.has(o.id) ||
+        typeof o.label !== 'string' ||
+        (o.kind !== 'egg' && o.kind !== 'essence' && o.kind !== 'rune')
+      ) {
+        continue;
+      }
+      seenOfferIds.add(o.id);
+      validOffers.push({
+        id: o.id,
+        label: o.label,
+        costStones: toFiniteInt(o.costStones, 300, 0),
+        kind: o.kind,
+        bought: Boolean(o.bought),
+      });
+    }
+    merchantOffers = validOffers.length > 0 ? validOffers : null;
+  }
+
+  return {
+    seed: toFiniteInt(candidate.seed, 1, 1),
+    currentLayer: toFiniteInt(candidate.currentLayer, 0, 0, 4),
+    nodes: validNodes,
+    relicIds,
+    pendingRelicChoices,
+    hpBonusPct: toFiniteNumber(candidate.hpBonusPct, 0, 0),
+    completed: Boolean(candidate.completed),
+    clearsTotal: toFiniteInt(candidate.clearsTotal, 0, 0),
+    difficulty,
+    merchantOffers,
   };
 }
 
 export function sanitizeLoadedState(raw: unknown): GameState {
-  const fallback = createInitialState();
+  const now = Date.now();
+  const todayStr = getTodayDateString(now);
+  const fallback = createInitialState(now);
   if (!raw || typeof raw !== 'object') return fallback;
   const candidate = raw as Partial<GameState>;
 
-  const validBeasts = Array.isArray(candidate.beasts)
-    ? candidate.beasts.filter(
-        (b) => b && typeof b.uid === 'string' && typeof b.templateId === 'string' && BEAST_MAP[b.templateId]
-      )
-    : fallback.beasts;
+  const seenBeastUids = new Set<string>();
+  const validBeasts: OwnedBeast[] = [];
+  if (Array.isArray(candidate.beasts)) {
+    for (const rawBeast of candidate.beasts) {
+      if (
+        !rawBeast ||
+        typeof rawBeast !== 'object' ||
+        typeof rawBeast.uid !== 'string' ||
+        rawBeast.uid.length === 0 ||
+        seenBeastUids.has(rawBeast.uid) ||
+        typeof rawBeast.templateId !== 'string' ||
+        !BEAST_MAP[rawBeast.templateId]
+      ) {
+        continue;
+      }
+      seenBeastUids.add(rawBeast.uid);
+      const skin =
+        rawBeast.skin && VALID_SKINS.includes(rawBeast.skin)
+          ? rawBeast.skin
+          : undefined;
+      validBeasts.push({
+        uid: rawBeast.uid,
+        templateId: rawBeast.templateId,
+        level: toFiniteInt(rawBeast.level, 1, 1, 200),
+        exp: toFiniteInt(rawBeast.exp, 0, 0),
+        stars: toFiniteInt(rawBeast.stars, 1, 1, 10),
+        evolution: toFiniteInt(rawBeast.evolution, 0, 0, 3) as EvolutionStage,
+        devourCount: toFiniteInt(rawBeast.devourCount, 0, 0),
+        devourBonusPct: toFiniteNumber(rawBeast.devourBonusPct, 0, 0),
+        ...(typeof rawBeast.locked === 'boolean'
+          ? { locked: rawBeast.locked }
+          : {}),
+        ...(skin !== undefined ? { skin } : {}),
+        obtainedAt: toFiniteNumber(rawBeast.obtainedAt, now, 0),
+      });
+    }
+  }
 
   const beasts = validBeasts.length > 0 ? validBeasts : fallback.beasts;
   const beastUidSet = new Set(beasts.map((b) => b.uid));
 
-  const rawFormation = Array.isArray(candidate.formation) ? candidate.formation.slice(0, 5) : [];
+  const rawFormation = Array.isArray(candidate.formation)
+    ? candidate.formation.slice(0, 5)
+    : [];
+  const seenFormationUids = new Set<string>();
   const formation: (string | null)[] = Array.from({ length: 5 }, (_, idx) => {
     const uid = rawFormation[idx];
-    return typeof uid === 'string' && beastUidSet.has(uid) ? uid : null;
+    if (
+      typeof uid === 'string' &&
+      beastUidSet.has(uid) &&
+      !seenFormationUids.has(uid)
+    ) {
+      seenFormationUids.add(uid);
+      return uid;
+    }
+    return null;
   });
 
   if (!formation.some((slot) => slot !== null) && beasts.length > 0) {
@@ -246,23 +477,33 @@ export function sanitizeLoadedState(raw: unknown): GameState {
   }
 
   const codexSet = new Set<string>(
-    Array.isArray(candidate.codexUnlocked)
-      ? candidate.codexUnlocked.filter((id) => typeof id === 'string' && Boolean(BEAST_MAP[id]))
-      : []
+    dedupeStrings(candidate.codexUnlocked).filter((id) => Boolean(BEAST_MAP[id]))
   );
   for (const b of beasts) {
     codexSet.add(b.templateId);
   }
 
-  const validArtifacts: OwnedArtifact[] = Array.isArray(candidate.artifacts)
-    ? candidate.artifacts.filter(
-        (a) =>
-          a &&
-          typeof a.artifactId === 'string' &&
-          Boolean(ARTIFACT_MAP[a.artifactId]) &&
-          typeof a.level === 'number'
-      )
-    : fallback.artifacts;
+  const seenArtifactIds = new Set<string>();
+  const validArtifacts: OwnedArtifact[] = [];
+  if (Array.isArray(candidate.artifacts)) {
+    for (const rawArt of candidate.artifacts) {
+      if (
+        !rawArt ||
+        typeof rawArt !== 'object' ||
+        typeof rawArt.artifactId !== 'string' ||
+        seenArtifactIds.has(rawArt.artifactId) ||
+        !ARTIFACT_MAP[rawArt.artifactId]
+      ) {
+        continue;
+      }
+      seenArtifactIds.add(rawArt.artifactId);
+      validArtifacts.push({
+        artifactId: rawArt.artifactId,
+        level: toFiniteInt(rawArt.level, 1, 1, 20),
+        shards: toFiniteInt(rawArt.shards, 0, 0),
+      });
+    }
+  }
   const artifacts =
     validArtifacts.length > 0 ? validArtifacts : fallback.artifacts;
   const artifactIdSet = new Set(artifacts.map((a) => a.artifactId));
@@ -277,25 +518,55 @@ export function sanitizeLoadedState(raw: unknown): GameState {
     equippedArtifactId = candidate.equippedArtifactId;
   }
 
-  const secretRealm =
-    candidate.secretRealm &&
-    typeof candidate.secretRealm === 'object' &&
-    Array.isArray(candidate.secretRealm.nodes)
-      ? candidate.secretRealm
-      : null;
+  const secretRealm = sanitizeSecretRealm(candidate.secretRealm);
 
-  const validRunes: OwnedRune[] = Array.isArray(candidate.runes)
-    ? candidate.runes.filter(
-        (r) =>
-          r &&
-          typeof r.uid === 'string' &&
-          VALID_RUNE_SLOTS.includes(r.slot) &&
-          VALID_RUNE_SETS.includes(r.setId) &&
-          typeof r.level === 'number' &&
-          r.mainStat &&
-          typeof r.mainStat === 'object'
-      )
-    : [];
+  const seenRuneUids = new Set<string>();
+  const validRunes: OwnedRune[] = [];
+  if (Array.isArray(candidate.runes)) {
+    for (const rawRune of candidate.runes) {
+      if (
+        !rawRune ||
+        typeof rawRune !== 'object' ||
+        typeof rawRune.uid !== 'string' ||
+        rawRune.uid.length === 0 ||
+        seenRuneUids.has(rawRune.uid) ||
+        !VALID_RUNE_SLOTS.includes(rawRune.slot) ||
+        !VALID_RUNE_SETS.includes(rawRune.setId) ||
+        !VALID_RARITIES.includes(rawRune.rarity) ||
+        !rawRune.mainStat ||
+        typeof rawRune.mainStat !== 'object'
+      ) {
+        continue;
+      }
+      seenRuneUids.add(rawRune.uid);
+      const ms = rawRune.mainStat;
+      validRunes.push({
+        uid: rawRune.uid,
+        slot: rawRune.slot,
+        setId: rawRune.setId,
+        rarity: rawRune.rarity,
+        level: toFiniteInt(rawRune.level, 1, 1, 15),
+        mainStat: {
+          ...(typeof ms.hp === 'number' && Number.isFinite(ms.hp)
+            ? { hp: Math.max(0, ms.hp) }
+            : {}),
+          ...(typeof ms.atk === 'number' && Number.isFinite(ms.atk)
+            ? { atk: Math.max(0, ms.atk) }
+            : {}),
+          ...(typeof ms.def === 'number' && Number.isFinite(ms.def)
+            ? { def: Math.max(0, ms.def) }
+            : {}),
+          ...(typeof ms.spd === 'number' && Number.isFinite(ms.spd)
+            ? { spd: Math.max(0, ms.spd) }
+            : {}),
+          ...(typeof ms.crit === 'number' && Number.isFinite(ms.crit)
+            ? { crit: Math.max(0, ms.crit) }
+            : {}),
+        },
+        obtainedAt: toFiniteNumber(rawRune.obtainedAt, now, 0),
+      });
+    }
+  }
   const runes = validRunes.length > 0 ? validRunes : fallback.runes;
   const runeUidSet = new Set(runes.map((r) => r.uid));
   const usedRuneUids = new Set<string>();
@@ -323,101 +594,133 @@ export function sanitizeLoadedState(raw: unknown): GameState {
     }
   }
 
-  return {
-    ...fallback,
-    ...candidate,
+  const maxStageIdx = Math.max(0, CHAPTER_STAGES.length - 1);
+  const hasValidResetDate =
+    typeof candidate.lastDailyResetDate === 'string' &&
+    DATE_STRING_RE.test(candidate.lastDailyResetDate);
+
+  const sanitized: GameState = {
     version: SAVE_VERSION,
+    activeTab:
+      candidate.activeTab && VALID_TABS.includes(candidate.activeTab)
+        ? candidate.activeTab
+        : fallback.activeTab,
+    spiritStones: toFiniteInt(candidate.spiritStones, fallback.spiritStones, 0),
+    jade: toFiniteInt(candidate.jade, fallback.jade, 0),
+    eggs: toFiniteInt(candidate.eggs, fallback.eggs, 0),
+    beastExpPool: toFiniteInt(candidate.beastExpPool, fallback.beastExpPool, 0),
     beasts,
     formation,
     codexUnlocked: Array.from(codexSet),
-    clearedStageIds: Array.isArray(candidate.clearedStageIds) ? candidate.clearedStageIds : [],
-    claimedQuestIds: Array.isArray(candidate.claimedQuestIds) ? candidate.claimedQuestIds : [],
-    completedAdventureIds: Array.isArray(candidate.completedAdventureIds)
-      ? candidate.completedAdventureIds
-      : [],
+    currentStageIndex: toFiniteInt(
+      candidate.currentStageIndex,
+      fallback.currentStageIndex,
+      0,
+      maxStageIdx
+    ),
+    clearedStageIds: dedupeStrings(candidate.clearedStageIds),
+    towerFloor: toFiniteInt(candidate.towerFloor, fallback.towerFloor, 1),
+    worldBossBestDamage: toFiniteInt(
+      candidate.worldBossBestDamage,
+      fallback.worldBossBestDamage,
+      0
+    ),
+    worldBossAttemptsToday: toFiniteInt(
+      candidate.worldBossAttemptsToday,
+      fallback.worldBossAttemptsToday,
+      0
+    ),
+    pityCounter: toFiniteInt(candidate.pityCounter, fallback.pityCounter, 0, 49),
+    totalSummons: toFiniteInt(candidate.totalSummons, fallback.totalSummons, 0),
+    totalDevours: toFiniteInt(candidate.totalDevours, fallback.totalDevours, 0),
+    totalBattlesWon: toFiniteInt(
+      candidate.totalBattlesWon,
+      fallback.totalBattlesWon,
+      0
+    ),
+    totalBossBattles: toFiniteInt(
+      candidate.totalBossBattles,
+      fallback.totalBossBattles,
+      0
+    ),
+    claimedQuestIds: dedupeStrings(candidate.claimedQuestIds),
+    completedAdventureIds: dedupeStrings(candidate.completedAdventureIds),
+    lastIdleClaimAt: toFiniteNumber(
+      candidate.lastIdleClaimAt,
+      fallback.lastIdleClaimAt,
+      0
+    ),
     audio: {
-      ...fallback.audio,
-      ...(candidate.audio ?? {}),
+      bgmEnabled:
+        typeof candidate.audio?.bgmEnabled === 'boolean'
+          ? candidate.audio.bgmEnabled
+          : fallback.audio.bgmEnabled,
+      sfxEnabled:
+        typeof candidate.audio?.sfxEnabled === 'boolean'
+          ? candidate.audio.sfxEnabled
+          : fallback.audio.sfxEnabled,
+      volume: toFiniteNumber(
+        candidate.audio?.volume,
+        fallback.audio.volume,
+        0,
+        1
+      ),
     },
-    artifactEssence:
-      typeof candidate.artifactEssence === 'number'
-        ? candidate.artifactEssence
-        : fallback.artifactEssence,
+    createdAt: toFiniteNumber(candidate.createdAt, fallback.createdAt, 0),
+    artifactEssence: toFiniteInt(
+      candidate.artifactEssence,
+      fallback.artifactEssence,
+      0
+    ),
     artifacts,
     equippedArtifactId,
     secretRealm,
-    checkInDaysClaimed:
-      typeof candidate.checkInDaysClaimed === 'number' &&
-      candidate.checkInDaysClaimed >= 0 &&
-      candidate.checkInDaysClaimed <= 7
-        ? Math.floor(candidate.checkInDaysClaimed)
-        : 0,
+    checkInDaysClaimed: toFiniteInt(candidate.checkInDaysClaimed, 0, 0, 7),
     lastCheckInDate:
       typeof candidate.lastCheckInDate === 'string' &&
-      /^\d{4}-\d{2}-\d{2}$/.test(candidate.lastCheckInDate)
+      DATE_STRING_RE.test(candidate.lastCheckInDate)
         ? candidate.lastCheckInDate
         : null,
     stanceId:
       candidate.stanceId && STANCE_MAP[candidate.stanceId]
         ? candidate.stanceId
         : 'bagua',
-    fastIdleUsesToday:
-      typeof candidate.fastIdleUsesToday === 'number' &&
-      candidate.fastIdleUsesToday >= 0
-        ? Math.floor(candidate.fastIdleUsesToday)
-        : 0,
+    fastIdleUsesToday: toFiniteInt(candidate.fastIdleUsesToday, 0, 0),
     runes,
     equippedRunes,
-    arenaRank:
-      typeof candidate.arenaRank === 'number' && candidate.arenaRank >= 1
-        ? Math.floor(candidate.arenaRank)
-        : fallback.arenaRank,
-    arenaMedals:
-      typeof candidate.arenaMedals === 'number' && candidate.arenaMedals >= 0
-        ? Math.floor(candidate.arenaMedals)
-        : fallback.arenaMedals,
-    arenaWinsToday:
-      typeof candidate.arenaWinsToday === 'number' &&
-      candidate.arenaWinsToday >= 0
-        ? Math.floor(candidate.arenaWinsToday)
-        : fallback.arenaWinsToday,
-    sectLevel:
-      typeof candidate.sectLevel === 'number' && candidate.sectLevel >= 1
-        ? Math.floor(candidate.sectLevel)
-        : fallback.sectLevel,
-    sectContribution:
-      typeof candidate.sectContribution === 'number' &&
-      candidate.sectContribution >= 0
-        ? Math.floor(candidate.sectContribution)
-        : fallback.sectContribution,
+    arenaRank: toFiniteInt(candidate.arenaRank, fallback.arenaRank, 1),
+    arenaMedals: toFiniteInt(candidate.arenaMedals, fallback.arenaMedals, 0),
+    arenaWinsToday: toFiniteInt(
+      candidate.arenaWinsToday,
+      fallback.arenaWinsToday,
+      0
+    ),
+    sectLevel: toFiniteInt(candidate.sectLevel, fallback.sectLevel, 1),
+    sectContribution: toFiniteInt(
+      candidate.sectContribution,
+      fallback.sectContribution,
+      0
+    ),
     sectPrayedDate:
       typeof candidate.sectPrayedDate === 'string' &&
-      /^\d{4}-\d{2}-\d{2}$/.test(candidate.sectPrayedDate)
+      DATE_STRING_RE.test(candidate.sectPrayedDate)
         ? candidate.sectPrayedDate
         : null,
     sectTech: {
-      atkLv:
-        typeof candidate.sectTech?.atkLv === 'number' &&
-        candidate.sectTech.atkLv >= 0
-          ? Math.min(15, Math.floor(candidate.sectTech.atkLv))
-          : 0,
-      hpLv:
-        typeof candidate.sectTech?.hpLv === 'number' &&
-        candidate.sectTech.hpLv >= 0
-          ? Math.min(15, Math.floor(candidate.sectTech.hpLv))
-          : 0,
-      idleLv:
-        typeof candidate.sectTech?.idleLv === 'number' &&
-        candidate.sectTech.idleLv >= 0
-          ? Math.min(15, Math.floor(candidate.sectTech.idleLv))
-          : 0,
-      critLv:
-        typeof candidate.sectTech?.critLv === 'number' &&
-        candidate.sectTech.critLv >= 0
-          ? Math.min(15, Math.floor(candidate.sectTech.critLv))
-          : 0,
+      atkLv: toFiniteInt(candidate.sectTech?.atkLv, 0, 0, 15),
+      hpLv: toFiniteInt(candidate.sectTech?.hpLv, 0, 0, 15),
+      idleLv: toFiniteInt(candidate.sectTech?.idleLv, 0, 0, 15),
+      critLv: toFiniteInt(candidate.sectTech?.critLv, 0, 0, 15),
     },
+    lastDailyResetDate: hasValidResetDate
+      ? candidate.lastDailyResetDate!
+      : todayStr,
   };
+
+  if (hasValidResetDate && sanitized.lastDailyResetDate !== todayStr) {
+    return applyDailyResetIfNeeded(sanitized, todayStr);
+  }
+  return sanitized;
 }
 
 export interface PendingIdleRewards {
@@ -525,7 +828,9 @@ export function buyEggsAction(
   state: GameState,
   count: number
 ): GameState | null {
-  if (count <= 0) return null;
+  if (!Number.isFinite(count) || !Number.isInteger(count) || count <= 0) {
+    return null;
+  }
   const unitPrice = count >= 10 ? 90 : 100;
   const totalCost = count * unitPrice;
   if (state.jade < totalCost) return null;
@@ -542,6 +847,9 @@ export function levelUpBeastAction(
   uid: string,
   levels = 1
 ): GameState | null {
+  if (!Number.isFinite(levels) || !Number.isInteger(levels) || levels <= 0) {
+    return null;
+  }
   const index = state.beasts.findIndex((b) => b.uid === uid);
   if (index < 0) return null;
 
@@ -621,9 +929,14 @@ export function starUpBeastAction(
     .filter((b) => !consumedSet.has(b.uid))
     .map((b) => (b.uid === uid ? { ...b, stars: b.stars + 1 } : b));
 
-  const nextFormation = state.formation.map((slotUid) =>
+  const nextFormation: (string | null)[] = state.formation.map((slotUid) =>
     slotUid && consumedSet.has(slotUid) ? null : slotUid
   );
+  if (nextFormation.every((s) => s === null) && nextBeasts.length > 0) {
+    const fallbackUid =
+      nextBeasts.find((b) => b.uid === uid)?.uid ?? nextBeasts[0].uid;
+    (nextFormation as (string | null)[])[0] = fallbackUid;
+  }
   const nextEquippedRunes = { ...state.equippedRunes };
   for (const cUid of consumedUids) {
     delete nextEquippedRunes[cUid];
@@ -668,9 +981,14 @@ export function devourBeastsAction(
     .filter((b) => !actualConsumedSet.has(b.uid))
     .map((b) => (b.uid === targetUid ? result.updated : b));
 
-  const nextFormation = state.formation.map((slotUid) =>
+  const nextFormation: (string | null)[] = state.formation.map((slotUid) =>
     slotUid && actualConsumedSet.has(slotUid) ? null : slotUid
   );
+  if (nextFormation.every((s) => s === null) && nextBeasts.length > 0) {
+    const fallbackUid =
+      nextBeasts.find((b) => b.uid === targetUid)?.uid ?? nextBeasts[0].uid;
+    (nextFormation as (string | null)[])[0] = fallbackUid;
+  }
   const nextEquippedRunes = { ...state.equippedRunes };
   for (const cUid of actualConsumedSet) {
     delete nextEquippedRunes[cUid];
@@ -740,6 +1058,10 @@ export function setFormationSlotAction(
 
   const nextFormation = [...state.formation];
   if (uid === null) {
+    const deployedCount = nextFormation.filter((s) => s !== null).length;
+    if (nextFormation[slotIndex] !== null && deployedCount <= 1) {
+      return state;
+    }
     nextFormation[slotIndex] = null;
     return { ...state, formation: nextFormation };
   }
@@ -754,60 +1076,185 @@ export function setFormationSlotAction(
   return { ...state, formation: nextFormation };
 }
 
-export function autoBestFormationAction(state: GameState): GameState {
-  const codexCount = state.codexUnlocked.length;
-  const ranked = [...state.beasts]
-    .map((beast) => ({
-      beast,
-      template: BEAST_MAP[beast.templateId],
-      power: computeBeastStats(
-        beast,
-        codexCount,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        getBeastEquippedRunes(beast.uid, state.runes, state.equippedRunes),
-        state.sectTech
-      ).power,
-    }))
-    .sort((a, b) => b.power - a.power)
-    .slice(0, 5);
+function arrangeTeamSlots(
+  team: OwnedBeast[],
+  powerByUid: Map<string, number>
+): (string | null)[] {
+  const isFront = (b: OwnedBeast) => {
+    const role = BEAST_MAP[b.templateId]?.role;
+    return role === 'tank' || role === 'warrior';
+  };
+  const frontSortWeight = (b: OwnedBeast) =>
+    BEAST_MAP[b.templateId]?.role === 'tank' ? 1 : 0;
 
-  const frontLine = ranked.filter(
-    (item) => item.template?.role === 'tank' || item.template?.role === 'warrior'
-  );
-  const backLine = ranked.filter(
-    (item) => item.template?.role !== 'tank' && item.template?.role !== 'warrior'
-  );
+  const frontLine = team
+    .filter(isFront)
+    .sort((a, b) => {
+      const rw = frontSortWeight(b) - frontSortWeight(a);
+      if (rw !== 0) return rw;
+      return (powerByUid.get(b.uid) ?? 0) - (powerByUid.get(a.uid) ?? 0);
+    });
+  const backLine = team
+    .filter((b) => !isFront(b))
+    .sort((a, b) => (powerByUid.get(b.uid) ?? 0) - (powerByUid.get(a.uid) ?? 0));
 
   const slots: (string | null)[] = [null, null, null, null, null];
-  const remaining = [...ranked];
+  const assigned = new Set<string>();
 
-  // Fill front slots (0, 1) with tanks/warriors first
   for (let s = 0; s < 2; s++) {
     const pick = frontLine.shift() ?? backLine.shift();
-    if (pick) {
-      slots[s] = pick.beast.uid;
-      const idx = remaining.indexOf(pick);
-      if (idx >= 0) remaining.splice(idx, 1);
+    if (pick && !assigned.has(pick.uid)) {
+      slots[s] = pick.uid;
+      assigned.add(pick.uid);
     }
   }
 
-  // Fill back slots (2, 3, 4) with mages/assassins/supports or remaining powerhouses
+  const remaining = [...backLine, ...frontLine].filter(
+    (b) => !assigned.has(b.uid)
+  );
   for (let s = 2; s < 5; s++) {
-    const pick = backLine.shift() ?? remaining.shift();
+    const pick = remaining.shift();
     if (pick) {
-      slots[s] = pick.beast.uid;
-      const idx = remaining.indexOf(pick);
-      if (idx >= 0) remaining.splice(idx, 1);
+      slots[s] = pick.uid;
+      assigned.add(pick.uid);
     }
+  }
+
+  return slots;
+}
+
+export function autoBestFormationAction(state: GameState): GameState {
+  if (state.beasts.length === 0) return state;
+
+  const codexCount = state.codexUnlocked.length;
+  const equippedArtifact = getEquippedArtifactParam(state);
+  const stance = getActiveStance(state);
+  const sectTech = state.sectTech;
+  const runeData = {
+    runes: state.runes,
+    equippedRunes: state.equippedRunes,
+  };
+
+  const powerByUid = new Map<string, number>();
+  for (const beast of state.beasts) {
+    const role = BEAST_MAP[beast.templateId]?.role;
+    const tentativeSlot = role === 'tank' || role === 'warrior' ? 0 : 2;
+    const power = computeBeastStats(
+      beast,
+      codexCount,
+      undefined,
+      equippedArtifact,
+      undefined,
+      stance,
+      tentativeSlot,
+      getBeastEquippedRunes(beast.uid, state.runes, state.equippedRunes),
+      sectTech
+    ).power;
+    powerByUid.set(beast.uid, power);
+  }
+
+  const sortedAll = [...state.beasts].sort(
+    (a, b) => (powerByUid.get(b.uid) ?? 0) - (powerByUid.get(a.uid) ?? 0)
+  );
+
+  // Prefer distinct templateIds first so more bonds & combo ults can activate
+  const seenTemplates = new Set<string>();
+  const distinctBest: OwnedBeast[] = [];
+  for (const beast of sortedAll) {
+    if (!seenTemplates.has(beast.templateId)) {
+      seenTemplates.add(beast.templateId);
+      distinctBest.push(beast);
+    }
+  }
+
+  let chosenTeam: OwnedBeast[];
+  if (distinctBest.length <= 5) {
+    chosenTeam = [...distinctBest];
+    if (chosenTeam.length < 5) {
+      const chosenUids = new Set(chosenTeam.map((b) => b.uid));
+      for (const beast of sortedAll) {
+        if (chosenTeam.length >= 5) break;
+        if (!chosenUids.has(beast.uid)) {
+          chosenTeam.push(beast);
+          chosenUids.add(beast.uid);
+        }
+      }
+    }
+  } else {
+    // Build a top candidate pool (top 8 + combo partners up to 10)
+    const pool: OwnedBeast[] = distinctBest.slice(0, 8);
+    const poolTemplateSet = new Set(pool.map((b) => b.templateId));
+    const partnerTemplateIds = new Set<string>();
+    for (const combo of COMBO_ULTS) {
+      if (combo.requiredBeastIds.some((id) => poolTemplateSet.has(id))) {
+        for (const id of combo.requiredBeastIds) {
+          partnerTemplateIds.add(id);
+        }
+      }
+    }
+    for (const beast of distinctBest.slice(8)) {
+      if (pool.length >= 10) break;
+      if (partnerTemplateIds.has(beast.templateId)) {
+        pool.push(beast);
+        poolTemplateSet.add(beast.templateId);
+      }
+    }
+    for (const beast of distinctBest.slice(8)) {
+      if (pool.length >= 10) break;
+      if (!poolTemplateSet.has(beast.templateId)) {
+        pool.push(beast);
+        poolTemplateSet.add(beast.templateId);
+      }
+    }
+
+    let bestTeam = pool.slice(0, 5);
+    let bestScore = -1;
+
+    const scoreTeam = (team: OwnedBeast[]): number => {
+      const arranged = arrangeTeamSlots(team, powerByUid);
+      const slotByUid = new Map<string, number>();
+      arranged.forEach((uid, idx) => {
+        if (uid) slotByUid.set(uid, idx);
+      });
+      const slotIndices = team.map((b, i) => slotByUid.get(b.uid) ?? i);
+      const power = computeTeamPower(
+        team,
+        codexCount,
+        equippedArtifact,
+        undefined,
+        stance,
+        runeData,
+        sectTech,
+        slotIndices
+      );
+      const combos = getActiveCombos(team);
+      return power + combos.length * Math.max(500, Math.round(power * 0.08));
+    };
+
+    const current: OwnedBeast[] = [];
+    const search = (startIdx: number) => {
+      if (current.length === 5) {
+        const s = scoreTeam(current);
+        if (s > bestScore) {
+          bestScore = s;
+          bestTeam = [...current];
+        }
+        return;
+      }
+      const needed = 5 - current.length;
+      for (let i = startIdx; i <= pool.length - needed; i++) {
+        current.push(pool[i]);
+        search(i + 1);
+        current.pop();
+      }
+    };
+    search(0);
+    chosenTeam = bestTeam;
   }
 
   return {
     ...state,
-    formation: slots,
+    formation: arrangeTeamSlots(chosenTeam, powerByUid),
   };
 }
 
@@ -887,11 +1334,13 @@ export function resolveBattleResultAction(
   mode: 'stage' | 'tower' | 'boss' | 'realm' | 'arena',
   snapshot: BattleSnapshot,
   stage?: ChapterStage,
-  contextId?: string
+  contextId?: string,
+  todayStr = getTodayDateString()
 ): { nextState: GameState; reward: BattleResolutionReward } {
   const won = snapshot.winner === 'ally';
 
   if (mode === 'arena') {
+    const baseState = applyDailyResetIfNeeded(state, todayStr);
     const rival = contextId
       ? ARENA_RIVALS.find((r) => r.id === contextId)
       : undefined;
@@ -900,9 +1349,9 @@ export function resolveBattleResultAction(
       const consolationMedals = 15;
       return {
         nextState: {
-          ...state,
-          spiritStones: state.spiritStones + consolationStones,
-          arenaMedals: state.arenaMedals + consolationMedals,
+          ...baseState,
+          spiritStones: baseState.spiritStones + consolationStones,
+          arenaMedals: baseState.arenaMedals + consolationMedals,
         },
         reward: {
           spiritStones: consolationStones,
@@ -916,28 +1365,28 @@ export function resolveBattleResultAction(
     const rewardMedals = rival?.rewardMedals ?? 80;
     const rewardJade = rival?.rewardJade ?? 60;
     const reward: BattleResolutionReward = {
-      spiritStones: 350,
-      beastExp: 250,
+      spiritStones: stage?.rewards.spiritStones ?? 350,
+      beastExp: stage?.rewards.beastExp ?? 250,
       jade: rewardJade,
       arenaMedals: rewardMedals,
       droppedRune,
     };
 
     const nextRank = rival
-      ? Math.min(state.arenaRank, rival.rankTarget)
-      : Math.max(1, state.arenaRank - 20);
+      ? Math.min(baseState.arenaRank, rival.rankTarget)
+      : Math.max(1, baseState.arenaRank - 20);
 
     return {
       nextState: {
-        ...state,
-        spiritStones: state.spiritStones + reward.spiritStones,
-        beastExpPool: state.beastExpPool + reward.beastExp,
-        jade: state.jade + (reward.jade ?? 0),
-        runes: [droppedRune, ...state.runes],
+        ...baseState,
+        spiritStones: baseState.spiritStones + reward.spiritStones,
+        beastExpPool: baseState.beastExpPool + reward.beastExp,
+        jade: baseState.jade + (reward.jade ?? 0),
+        runes: [droppedRune, ...baseState.runes],
         arenaRank: nextRank,
-        arenaMedals: state.arenaMedals + rewardMedals,
-        arenaWinsToday: state.arenaWinsToday + 1,
-        totalBattlesWon: state.totalBattlesWon + 1,
+        arenaMedals: baseState.arenaMedals + rewardMedals,
+        arenaWinsToday: baseState.arenaWinsToday + 1,
+        totalBattlesWon: baseState.totalBattlesWon + 1,
       },
       reward,
     };
@@ -1109,7 +1558,8 @@ export function resolveBattleResultAction(
   }
 
   // World Boss mode
-  const isNewRecord = snapshot.totalDamageDealt > state.worldBossBestDamage;
+  const baseState = applyDailyResetIfNeeded(state, todayStr);
+  const isNewRecord = snapshot.totalDamageDealt > baseState.worldBossBestDamage;
   const reachedTiers = WORLD_BOSS_TIERS.filter(
     (t) => snapshot.totalDamageDealt >= t.minDamage
   );
@@ -1128,20 +1578,20 @@ export function resolveBattleResultAction(
 
   return {
     nextState: {
-      ...state,
-      spiritStones: state.spiritStones + reward.spiritStones,
-      beastExpPool: state.beastExpPool + reward.beastExp,
-      jade: state.jade + (reward.jade ?? 0),
-      eggs: state.eggs + (reward.eggs ?? 0),
-      artifactEssence: state.artifactEssence + (reward.artifactEssence ?? 0),
-      runes: droppedRune ? [droppedRune, ...state.runes] : state.runes,
+      ...baseState,
+      spiritStones: baseState.spiritStones + reward.spiritStones,
+      beastExpPool: baseState.beastExpPool + reward.beastExp,
+      jade: baseState.jade + (reward.jade ?? 0),
+      eggs: baseState.eggs + (reward.eggs ?? 0),
+      artifactEssence: baseState.artifactEssence + (reward.artifactEssence ?? 0),
+      runes: droppedRune ? [droppedRune, ...baseState.runes] : baseState.runes,
       worldBossBestDamage: Math.max(
-        state.worldBossBestDamage,
+        baseState.worldBossBestDamage,
         snapshot.totalDamageDealt
       ),
-      worldBossAttemptsToday: state.worldBossAttemptsToday + 1,
-      totalBattlesWon: state.totalBattlesWon + (won ? 1 : 0),
-      totalBossBattles: state.totalBossBattles + 1,
+      worldBossAttemptsToday: baseState.worldBossAttemptsToday + 1,
+      totalBattlesWon: baseState.totalBattlesWon + (won ? 1 : 0),
+      totalBossBattles: baseState.totalBossBattles + 1,
     },
     reward,
   };
@@ -1425,8 +1875,10 @@ export function triggerSecretRealmNodeAction(
 
   if (node.kind === 'spring') {
     const progressed = advanceRealmNodes(realm.nodes, node.id);
-    const stonesGain = 250;
-    const essenceGain = 60;
+    const difficulty: SecretRealmDifficulty = realm.difficulty ?? 'normal';
+    const diffMult = REALM_DIFFICULTY_META[difficulty]?.rewardMult ?? 1;
+    const stonesGain = Math.round(250 * diffMult);
+    const essenceGain = Math.round(60 * diffMult);
     return {
       nextState: {
         ...state,
@@ -1722,32 +2174,36 @@ export function sweepStageAction(
   };
 }
 
-export function claimFastIdleAction(state: GameState): {
+export function claimFastIdleAction(
+  state: GameState,
+  todayStr = getTodayDateString()
+): {
   nextState: GameState;
   spiritStones: number;
   beastExp: number;
   costJade: number;
 } | null {
+  const baseState = applyDailyResetIfNeeded(state, todayStr);
   const stageIdx = Math.max(
     0,
-    Math.min(state.currentStageIndex, Math.max(0, CHAPTER_STAGES.length - 1))
+    Math.min(baseState.currentStageIndex, Math.max(0, CHAPTER_STAGES.length - 1))
   );
   const stage = CHAPTER_STAGES[stageIdx];
   const rate = stage?.idlePerMin ?? { spiritStones: 20, beastExp: 15 };
-  const idleMult = 1 + (state.sectTech?.idleLv ?? 0) * 0.08;
+  const idleMult = 1 + (baseState.sectTech?.idleLv ?? 0) * 0.08;
   const spiritStones = Math.round(rate.spiritStones * 120 * idleMult);
   const beastExp = Math.round(rate.beastExp * 120 * idleMult);
-  const costJade = state.fastIdleUsesToday === 0 ? 0 : 50;
+  const costJade = baseState.fastIdleUsesToday === 0 ? 0 : 50;
 
-  if (state.jade < costJade) return null;
+  if (baseState.jade < costJade) return null;
 
   return {
     nextState: {
-      ...state,
-      jade: state.jade - costJade,
-      spiritStones: state.spiritStones + spiritStones,
-      beastExpPool: state.beastExpPool + beastExp,
-      fastIdleUsesToday: state.fastIdleUsesToday + 1,
+      ...baseState,
+      jade: baseState.jade - costJade,
+      spiritStones: baseState.spiritStones + spiritStones,
+      beastExpPool: baseState.beastExpPool + beastExp,
+      fastIdleUsesToday: baseState.fastIdleUsesToday + 1,
     },
     spiritStones,
     beastExp,

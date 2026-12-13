@@ -54,7 +54,9 @@ export function rollSummon(
   results: { templateId: string; rarity: Rarity; isNewPity: boolean }[];
   nextPity: number;
 } {
-  let pity = Math.max(0, Math.floor(currentPity));
+  let pity = Number.isFinite(currentPity)
+    ? Math.max(0, Math.floor(currentPity))
+    : 0;
   const results: { templateId: string; rarity: Rarity; isNewPity: boolean }[] =
     [];
 
@@ -118,11 +120,36 @@ export function calculateDevourResult(
   expGained: number;
   bonusGainedPct: number;
 } {
+  const safeTargetLevel = Number.isFinite(target.level)
+    ? Math.max(1, Math.floor(target.level))
+    : 1;
+  const safeTargetExp = Number.isFinite(target.exp)
+    ? Math.max(0, Math.floor(target.exp))
+    : 0;
+  const safeTargetDevourCount = Number.isFinite(target.devourCount)
+    ? Math.max(0, Math.floor(target.devourCount))
+    : 0;
+  const safeTargetBonusPct = Number.isFinite(target.devourBonusPct)
+    ? Math.max(0, target.devourBonusPct)
+    : 0;
+  const safeTargetEvo = (
+    Number.isFinite(target.evolution)
+      ? Math.max(0, Math.min(3, Math.floor(target.evolution)))
+      : 0
+  ) as EvolutionStage;
+
   if (fodder.length === 0) {
     return {
-      updated: { ...target },
+      updated: {
+        ...target,
+        level: safeTargetLevel,
+        exp: safeTargetExp,
+        evolution: safeTargetEvo,
+        devourCount: safeTargetDevourCount,
+        devourBonusPct: safeTargetBonusPct,
+      },
       evolved: false,
-      newEvolution: target.evolution,
+      newEvolution: safeTargetEvo,
       expGained: 0,
       bonusGainedPct: 0,
     };
@@ -134,16 +161,25 @@ export function calculateDevourResult(
   for (const item of fodder) {
     const tpl = BEAST_MAP[item.templateId];
     const rarity: Rarity = tpl?.rarity ?? 'R';
+    const itemLevel = Number.isFinite(item.level)
+      ? Math.max(1, Math.floor(item.level))
+      : 1;
+    const itemStars = Number.isFinite(item.stars)
+      ? Math.max(1, Math.floor(item.stars))
+      : 1;
+    const itemEvo = Number.isFinite(item.evolution)
+      ? Math.max(0, Math.min(3, Math.floor(item.evolution)))
+      : 0;
     expGained +=
       FODDER_EXP_BASE[rarity] +
-      Math.max(0, item.level - 1) * 40 +
-      Math.max(0, item.stars - 1) * 80 +
-      item.evolution * 150;
+      Math.max(0, itemLevel - 1) * 40 +
+      Math.max(0, itemStars - 1) * 80 +
+      itemEvo * 150;
     bonusGainedPct += FODDER_BONUS_PCT[rarity];
   }
 
-  let level = target.level;
-  let exp = target.exp + expGained;
+  let level = safeTargetLevel;
+  let exp = safeTargetExp + expGained;
   while (level < 200) {
     const need = getExpCostForLevel(level);
     if (exp < need) break;
@@ -151,10 +187,10 @@ export function calculateDevourResult(
     level += 1;
   }
 
-  const newDevourCount = target.devourCount + fodder.length;
+  const newDevourCount = safeTargetDevourCount + fodder.length;
   const thresholdStage = getEvolutionForDevourCount(newDevourCount);
   const newEvolution = Math.max(
-    target.evolution,
+    safeTargetEvo,
     thresholdStage,
   ) as EvolutionStage;
 
@@ -164,12 +200,12 @@ export function calculateDevourResult(
     exp,
     evolution: newEvolution,
     devourCount: newDevourCount,
-    devourBonusPct: target.devourBonusPct + bonusGainedPct,
+    devourBonusPct: safeTargetBonusPct + bonusGainedPct,
   };
 
   return {
     updated,
-    evolved: newEvolution > target.evolution,
+    evolved: newEvolution > safeTargetEvo,
     newEvolution,
     expGained,
     bonusGainedPct,
@@ -181,8 +217,10 @@ export function calculateRebirthRefund(beast: OwnedBeast): {
   beastExp: number;
 } {
   let spiritStones = 0;
-  let beastExp = Math.max(0, beast.exp);
-  const lv = Math.max(1, Math.floor(beast.level));
+  const rawExp = Number.isFinite(beast.exp) ? beast.exp : 0;
+  const rawLv = Number.isFinite(beast.level) ? beast.level : 1;
+  let beastExp = Math.max(0, rawExp);
+  const lv = Math.max(1, Math.floor(rawLv));
 
   for (let i = 1; i < lv; i++) {
     spiritStones += getStoneCostForLevel(i);

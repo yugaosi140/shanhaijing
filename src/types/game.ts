@@ -614,4 +614,5 @@ export interface GameState {
   sectContribution: number;
   sectPrayedDate: string | null;
   sectTech: SectTechState;
+  lastDailyResetDate?: string | null;
 }

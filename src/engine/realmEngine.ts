@@ -21,7 +21,11 @@ export function generateSecretRealmMap(
   previousClears = 0,
   difficulty: SecretRealmDifficulty = 'normal',
 ): SecretRealmRun {
-  const safeSeed = Math.abs(Math.floor(seed ?? Date.now())) || 1;
+  const rawSeed = seed !== undefined && Number.isFinite(seed) ? seed : Date.now();
+  const safeSeed = Math.abs(Math.floor(rawSeed)) || 1;
+  const safeClears = Number.isFinite(previousClears)
+    ? Math.max(0, Math.floor(previousClears))
+    : 0;
 
   const nodes: SecretRealmNode[] = [
     // Layer 0: [battle, relic]
@@ -147,7 +151,7 @@ export function generateSecretRealmMap(
     pendingRelicChoices: null,
     hpBonusPct: 0,
     completed: false,
-    clearsTotal: Math.max(0, Math.floor(previousClears)),
+    clearsTotal: safeClears,
     difficulty,
     merchantOffers: null,
   };
@@ -159,27 +163,32 @@ export function generateMerchantOffers(
 ): RealmMerchantOffer[] {
   const discount =
     difficulty === 'abyss' ? 0.85 : difficulty === 'hard' ? 0.92 : 1;
-  const jitter = () => 0.96 + rng() * 0.08;
+  const safeRng = () => {
+    const r = rng();
+    if (!Number.isFinite(r)) return 0.5;
+    return Math.min(1, Math.max(0, r));
+  };
+  const jitter = () => 0.96 + safeRng() * 0.08;
 
   return [
     {
       id: 'offer_egg',
       label: '异兽蛋 x2',
-      costStones: Math.round(260 * discount * jitter()),
+      costStones: Math.max(1, Math.round(260 * discount * jitter())),
       kind: 'egg',
       bought: false,
     },
     {
       id: 'offer_essence',
       label: '太古灵萃 x100',
-      costStones: Math.round(240 * discount * jitter()),
+      costStones: Math.max(1, Math.round(240 * discount * jitter())),
       kind: 'essence',
       bought: false,
     },
     {
       id: 'offer_rune',
       label: '玄品+随机符印',
-      costStones: Math.round(350 * discount * jitter()),
+      costStones: Math.max(1, Math.round(350 * discount * jitter())),
       kind: 'rune',
       bought: false,
     },
@@ -192,6 +201,7 @@ export function rollRelicChoices(
   rng?: () => number,
 ): string[] {
   const random = rng ?? createPrng(Date.now());
+  const safeCount = Number.isFinite(count) ? Math.max(1, Math.floor(count)) : 1;
   const ownedSet = new Set(ownedRelicIds);
 
   const unowned = RELICS.filter((r) => !ownedSet.has(r.id)).map((r) => r.id);
@@ -200,7 +210,11 @@ export function rollRelicChoices(
   const shuffle = (arr: string[]) => {
     const copy = [...arr];
     for (let i = copy.length - 1; i > 0; i--) {
-      const j = Math.floor(random() * (i + 1));
+      const rawR = random();
+      const safeR = Number.isFinite(rawR)
+        ? Math.min(0.999999999, Math.max(0, rawR))
+        : 0.5;
+      const j = Math.floor(safeR * (i + 1));
       const tmp = copy[i];
       copy[i] = copy[j];
       copy[j] = tmp;
@@ -209,5 +223,5 @@ export function rollRelicChoices(
   };
 
   const pool = [...shuffle(unowned), ...shuffle(ownedFallback)];
-  return pool.slice(0, Math.min(Math.max(1, count), pool.length));
+  return pool.slice(0, Math.min(safeCount, pool.length));
 }

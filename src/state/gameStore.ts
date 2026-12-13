@@ -25,6 +25,7 @@ import type {
 } from '../types/game';
 import {
   SAVE_STORAGE_KEY,
+  applyDailyResetIfNeeded,
   autoBestFormationAction,
   autoEquipRunesAction,
   buyEggsAction,
@@ -183,9 +184,52 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [state]);
 
-  const setActiveTab = useCallback((tab: ActiveTab) => {
-    setState((prev) => ({ ...prev, activeTab: tab }));
-  }, []);
+  const applyMutation = useCallback(
+    (updater: (prev: GameState) => GameState): GameState => {
+      const next = updater(stateRef.current);
+      if (next !== stateRef.current) {
+        stateRef.current = next;
+        setState(next);
+      }
+      return next;
+    },
+    []
+  );
+
+  useEffect(() => {
+    const checkDailyReset = () => {
+      applyMutation((prev) => applyDailyResetIfNeeded(prev));
+    };
+    checkDailyReset();
+
+    if (typeof window === 'undefined') return;
+    const handleVisibilityChange = () => {
+      if (
+        typeof document === 'undefined' ||
+        document.visibilityState === 'visible'
+      ) {
+        checkDailyReset();
+      }
+    };
+
+    window.addEventListener('focus', checkDailyReset);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+    return () => {
+      window.removeEventListener('focus', checkDailyReset);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+    };
+  }, [applyMutation]);
+
+  const setActiveTab = useCallback(
+    (tab: ActiveTab) => {
+      applyMutation((prev) => ({ ...prev, activeTab: tab }));
+    },
+    [applyMutation]
+  );
 
   const getPendingIdleRewards = useCallback(() => {
     return computePendingIdleRewards(stateRef.current);
@@ -193,85 +237,103 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const claimIdleRewards = useCallback(() => {
     const { nextState, claimed } = claimIdleRewardsAction(stateRef.current);
-    stateRef.current = nextState;
-    setState(nextState);
+    applyMutation(() => nextState);
     return claimed;
-  }, []);
+  }, [applyMutation]);
 
-  const summonBeasts = useCallback((count: 1 | 10) => {
-    const outcome = summonBeastsAction(stateRef.current, count);
-    if (!outcome) return null;
-    stateRef.current = outcome.nextState;
-    setState(outcome.nextState);
-    return {
-      beasts: outcome.beasts,
-      newTemplateIds: outcome.newTemplateIds,
-      isPityTriggered: outcome.isPityTriggered,
-    };
-  }, []);
+  const summonBeasts = useCallback(
+    (count: 1 | 10) => {
+      const outcome = summonBeastsAction(stateRef.current, count);
+      if (!outcome) return null;
+      applyMutation(() => outcome.nextState);
+      return {
+        beasts: outcome.beasts,
+        newTemplateIds: outcome.newTemplateIds,
+        isPityTriggered: outcome.isPityTriggered,
+      };
+    },
+    [applyMutation]
+  );
 
-  const buyEggs = useCallback((count: number) => {
-    const nextState = buyEggsAction(stateRef.current, count);
-    if (!nextState) return false;
-    stateRef.current = nextState;
-    setState(nextState);
-    return true;
-  }, []);
+  const buyEggs = useCallback(
+    (count: number) => {
+      const nextState = buyEggsAction(stateRef.current, count);
+      if (!nextState) return false;
+      applyMutation(() => nextState);
+      return true;
+    },
+    [applyMutation]
+  );
 
-  const levelUpBeast = useCallback((uid: string, levels = 1) => {
-    const nextState = levelUpBeastAction(stateRef.current, uid, levels);
-    if (!nextState) return false;
-    stateRef.current = nextState;
-    setState(nextState);
-    return true;
-  }, []);
+  const levelUpBeast = useCallback(
+    (uid: string, levels = 1) => {
+      const nextState = levelUpBeastAction(stateRef.current, uid, levels);
+      if (!nextState) return false;
+      applyMutation(() => nextState);
+      return true;
+    },
+    [applyMutation]
+  );
 
-  const starUpBeast = useCallback((uid: string) => {
-    const nextState = starUpBeastAction(stateRef.current, uid);
-    if (!nextState) return false;
-    stateRef.current = nextState;
-    setState(nextState);
-    return true;
-  }, []);
+  const starUpBeast = useCallback(
+    (uid: string) => {
+      const nextState = starUpBeastAction(stateRef.current, uid);
+      if (!nextState) return false;
+      applyMutation(() => nextState);
+      return true;
+    },
+    [applyMutation]
+  );
 
-  const devourBeasts = useCallback((targetUid: string, fodderUids: string[]) => {
-    const outcome = devourBeastsAction(stateRef.current, targetUid, fodderUids);
-    if (!outcome) return null;
-    stateRef.current = outcome.nextState;
-    setState(outcome.nextState);
-    return {
-      evolved: outcome.evolved,
-      newEvolution: outcome.newEvolution,
-      expGained: outcome.expGained,
-      bonusGainedPct: outcome.bonusGainedPct,
-    };
-  }, []);
+  const devourBeasts = useCallback(
+    (targetUid: string, fodderUids: string[]) => {
+      const outcome = devourBeastsAction(
+        stateRef.current,
+        targetUid,
+        fodderUids
+      );
+      if (!outcome) return null;
+      applyMutation(() => outcome.nextState);
+      return {
+        evolved: outcome.evolved,
+        newEvolution: outcome.newEvolution,
+        expGained: outcome.expGained,
+        bonusGainedPct: outcome.bonusGainedPct,
+      };
+    },
+    [applyMutation]
+  );
 
-  const rebirthBeast = useCallback((uid: string) => {
-    const outcome = rebirthBeastAction(stateRef.current, uid);
-    if (!outcome) return null;
-    stateRef.current = outcome.nextState;
-    setState(outcome.nextState);
-    return {
-      spiritStones: outcome.spiritStones,
-      beastExp: outcome.beastExp,
-    };
-  }, []);
+  const rebirthBeast = useCallback(
+    (uid: string) => {
+      const outcome = rebirthBeastAction(stateRef.current, uid);
+      if (!outcome) return null;
+      applyMutation(() => outcome.nextState);
+      return {
+        spiritStones: outcome.spiritStones,
+        beastExp: outcome.beastExp,
+      };
+    },
+    [applyMutation]
+  );
 
-  const toggleLockBeast = useCallback((uid: string) => {
-    setState((prev) => toggleLockBeastAction(prev, uid));
-  }, []);
+  const toggleLockBeast = useCallback(
+    (uid: string) => {
+      applyMutation((prev) => toggleLockBeastAction(prev, uid));
+    },
+    [applyMutation]
+  );
 
   const setFormationSlot = useCallback(
     (slotIndex: number, uid: string | null) => {
-      setState((prev) => setFormationSlotAction(prev, slotIndex, uid));
+      applyMutation((prev) => setFormationSlotAction(prev, slotIndex, uid));
     },
-    []
+    [applyMutation]
   );
 
   const autoBestFormation = useCallback(() => {
-    setState((prev) => autoBestFormationAction(prev));
-  }, []);
+    applyMutation((prev) => autoBestFormationAction(prev));
+  }, [applyMutation]);
 
   const resolveBattleResult = useCallback(
     (
@@ -287,20 +349,21 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
         stage,
         contextId
       );
-      stateRef.current = nextState;
-      setState(nextState);
+      applyMutation(() => nextState);
       return reward;
     },
-    []
+    [applyMutation]
   );
 
-  const claimQuest = useCallback((questId: string) => {
-    const nextState = claimQuestAction(stateRef.current, questId);
-    if (!nextState) return false;
-    stateRef.current = nextState;
-    setState(nextState);
-    return true;
-  }, []);
+  const claimQuest = useCallback(
+    (questId: string) => {
+      const nextState = claimQuestAction(stateRef.current, questId);
+      if (!nextState) return false;
+      applyMutation(() => nextState);
+      return true;
+    },
+    [applyMutation]
+  );
 
   const claimAdventureChoice = useCallback(
     (eventId: string, choiceIndex: number) => {
@@ -310,214 +373,243 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
         choiceIndex
       );
       if (!outcome) return null;
-      stateRef.current = outcome.nextState;
-      setState(outcome.nextState);
+      applyMutation(() => outcome.nextState);
       return outcome.rewards;
     },
-    []
+    [applyMutation]
   );
 
-  const equipArtifact = useCallback((artifactId: string | null) => {
-    setState((prev) => equipArtifactAction(prev, artifactId));
-  }, []);
+  const equipArtifact = useCallback(
+    (artifactId: string | null) => {
+      applyMutation((prev) => equipArtifactAction(prev, artifactId));
+    },
+    [applyMutation]
+  );
 
-  const upgradeArtifact = useCallback((artifactId: string) => {
-    const nextState = upgradeArtifactAction(stateRef.current, artifactId);
-    if (!nextState) return false;
-    stateRef.current = nextState;
-    setState(nextState);
-    return true;
-  }, []);
+  const upgradeArtifact = useCallback(
+    (artifactId: string) => {
+      const nextState = upgradeArtifactAction(stateRef.current, artifactId);
+      if (!nextState) return false;
+      applyMutation(() => nextState);
+      return true;
+    },
+    [applyMutation]
+  );
 
   const forgeArtifact = useCallback(() => {
     const outcome = forgeArtifactAction(stateRef.current);
     if (!outcome) return null;
-    stateRef.current = outcome.nextState;
-    setState(outcome.nextState);
+    applyMutation(() => outcome.nextState);
     return {
       artifactId: outcome.artifactId,
       isNew: outcome.isNew,
     };
-  }, []);
+  }, [applyMutation]);
 
   const startSecretRealm = useCallback(
     (difficulty: SecretRealmDifficulty = 'normal') => {
-      setState((prev) => startSecretRealmAction(prev, difficulty));
+      applyMutation((prev) => startSecretRealmAction(prev, difficulty));
     },
-    []
+    [applyMutation]
   );
 
-  const triggerSecretRealmNode = useCallback((nodeId: string) => {
-    const outcome = triggerSecretRealmNodeAction(stateRef.current, nodeId);
-    if (!outcome) return null;
-    stateRef.current = outcome.nextState;
-    setState(outcome.nextState);
-    return outcome.result;
-  }, []);
+  const triggerSecretRealmNode = useCallback(
+    (nodeId: string) => {
+      const outcome = triggerSecretRealmNodeAction(stateRef.current, nodeId);
+      if (!outcome) return null;
+      applyMutation(() => outcome.nextState);
+      return outcome.result;
+    },
+    [applyMutation]
+  );
 
-  const pickSecretRealmRelic = useCallback((relicId: string) => {
-    const nextState = pickSecretRealmRelicAction(stateRef.current, relicId);
-    if (!nextState) return;
-    stateRef.current = nextState;
-    setState(nextState);
-  }, []);
+  const pickSecretRealmRelic = useCallback(
+    (relicId: string) => {
+      const nextState = pickSecretRealmRelicAction(stateRef.current, relicId);
+      if (!nextState) return;
+      applyMutation(() => nextState);
+    },
+    [applyMutation]
+  );
 
-  const buyRealmMerchantOffer = useCallback((offerId: string) => {
-    const outcome = buyRealmMerchantOfferAction(stateRef.current, offerId);
-    if (!outcome) return null;
-    stateRef.current = outcome.nextState;
-    setState(outcome.nextState);
-    return { message: outcome.message };
-  }, []);
+  const buyRealmMerchantOffer = useCallback(
+    (offerId: string) => {
+      const outcome = buyRealmMerchantOfferAction(stateRef.current, offerId);
+      if (!outcome) return null;
+      applyMutation(() => outcome.nextState);
+      return { message: outcome.message };
+    },
+    [applyMutation]
+  );
 
   const closeRealmMerchant = useCallback(() => {
-    setState((prev) => closeRealmMerchantAction(prev));
-  }, []);
+    applyMutation((prev) => closeRealmMerchantAction(prev));
+  }, [applyMutation]);
 
   const claimDailyCheckIn = useCallback(() => {
     const outcome = claimDailyCheckInAction(stateRef.current);
     if (!outcome) return null;
-    stateRef.current = outcome.nextState;
-    setState(outcome.nextState);
+    applyMutation(() => outcome.nextState);
     return {
       day: outcome.day,
       rewardText: outcome.rewardText,
     };
-  }, []);
+  }, [applyMutation]);
 
   const exportSaveCode = useCallback(() => {
     return exportSaveCodeAction(stateRef.current);
   }, []);
 
-  const importSaveCode = useCallback((code: string) => {
-    const imported = importSaveCodeAction(code);
-    if (!imported) return false;
-    stateRef.current = imported;
-    setState(imported);
-    return true;
-  }, []);
+  const importSaveCode = useCallback(
+    (code: string) => {
+      const imported = importSaveCodeAction(code);
+      if (!imported) return false;
+      applyMutation(() => imported);
+      return true;
+    },
+    [applyMutation]
+  );
 
-  const setFormationStance = useCallback((stanceId: FormationStanceId) => {
-    setState((prev) => setFormationStanceAction(prev, stanceId));
-  }, []);
+  const setFormationStance = useCallback(
+    (stanceId: FormationStanceId) => {
+      applyMutation((prev) => setFormationStanceAction(prev, stanceId));
+    },
+    [applyMutation]
+  );
 
-  const setLeaderBeast = useCallback((uid: string) => {
-    setState((prev) => setLeaderBeastAction(prev, uid));
-  }, []);
+  const setLeaderBeast = useCallback(
+    (uid: string) => {
+      applyMutation((prev) => setLeaderBeastAction(prev, uid));
+    },
+    [applyMutation]
+  );
 
-  const cycleBeastSkin = useCallback((uid: string) => {
-    const outcome = cycleBeastSkinAction(stateRef.current, uid);
-    if (!outcome) return null;
-    stateRef.current = outcome.nextState;
-    setState(outcome.nextState);
-    return outcome.nextSkin;
-  }, []);
+  const cycleBeastSkin = useCallback(
+    (uid: string) => {
+      const outcome = cycleBeastSkinAction(stateRef.current, uid);
+      if (!outcome) return null;
+      applyMutation(() => outcome.nextState);
+      return outcome.nextSkin;
+    },
+    [applyMutation]
+  );
 
   const claimAllQuests = useCallback(() => {
     const outcome = claimAllQuestsAction(stateRef.current);
     if (outcome.count > 0) {
-      stateRef.current = outcome.nextState;
-      setState(outcome.nextState);
+      applyMutation(() => outcome.nextState);
     }
     return {
       count: outcome.count,
       rewardText: outcome.rewardText,
     };
-  }, []);
+  }, [applyMutation]);
 
-  const sweepStage = useCallback((stageId: string) => {
-    const outcome = sweepStageAction(stateRef.current, stageId);
-    if (!outcome) return null;
-    stateRef.current = outcome.nextState;
-    setState(outcome.nextState);
-    return {
-      spiritStones: outcome.spiritStones,
-      beastExp: outcome.beastExp,
-    };
-  }, []);
+  const sweepStage = useCallback(
+    (stageId: string) => {
+      const outcome = sweepStageAction(stateRef.current, stageId);
+      if (!outcome) return null;
+      applyMutation(() => outcome.nextState);
+      return {
+        spiritStones: outcome.spiritStones,
+        beastExp: outcome.beastExp,
+      };
+    },
+    [applyMutation]
+  );
 
   const claimFastIdle = useCallback(() => {
     const outcome = claimFastIdleAction(stateRef.current);
     if (!outcome) return null;
-    stateRef.current = outcome.nextState;
-    setState(outcome.nextState);
+    applyMutation(() => outcome.nextState);
     return {
       spiritStones: outcome.spiritStones,
       beastExp: outcome.beastExp,
       costJade: outcome.costJade,
     };
-  }, []);
+  }, [applyMutation]);
 
-  const equipRune = useCallback((beastUid: string, runeUid: string) => {
-    setState((prev) => equipRuneAction(prev, beastUid, runeUid));
-  }, []);
+  const equipRune = useCallback(
+    (beastUid: string, runeUid: string) => {
+      applyMutation((prev) => equipRuneAction(prev, beastUid, runeUid));
+    },
+    [applyMutation]
+  );
 
-  const unequipRune = useCallback((beastUid: string, slot: RuneSlot) => {
-    setState((prev) => unequipRuneAction(prev, beastUid, slot));
-  }, []);
+  const unequipRune = useCallback(
+    (beastUid: string, slot: RuneSlot) => {
+      applyMutation((prev) => unequipRuneAction(prev, beastUid, slot));
+    },
+    [applyMutation]
+  );
 
-  const enhanceRune = useCallback((runeUid: string) => {
-    const nextState = enhanceRuneAction(stateRef.current, runeUid);
-    if (!nextState) return false;
-    stateRef.current = nextState;
-    setState(nextState);
-    return true;
-  }, []);
+  const enhanceRune = useCallback(
+    (runeUid: string) => {
+      const nextState = enhanceRuneAction(stateRef.current, runeUid);
+      if (!nextState) return false;
+      applyMutation(() => nextState);
+      return true;
+    },
+    [applyMutation]
+  );
 
-  const autoEquipRunes = useCallback((beastUid: string) => {
-    const outcome = autoEquipRunesAction(stateRef.current, beastUid);
-    stateRef.current = outcome.nextState;
-    setState(outcome.nextState);
-    return outcome.equippedCount;
-  }, []);
+  const autoEquipRunes = useCallback(
+    (beastUid: string) => {
+      const outcome = autoEquipRunesAction(stateRef.current, beastUid);
+      applyMutation(() => outcome.nextState);
+      return outcome.equippedCount;
+    },
+    [applyMutation]
+  );
 
   const forgeRune = useCallback(() => {
     const outcome = forgeRuneAction(stateRef.current);
     if (!outcome) return null;
-    stateRef.current = outcome.nextState;
-    setState(outcome.nextState);
+    applyMutation(() => outcome.nextState);
     return outcome.rune;
-  }, []);
+  }, [applyMutation]);
 
   const praySect = useCallback(() => {
     const outcome = praySectAction(stateRef.current);
     if (!outcome) return null;
-    stateRef.current = outcome.nextState;
-    setState(outcome.nextState);
+    applyMutation(() => outcome.nextState);
     return {
       contribution: outcome.contribution,
       spiritStones: outcome.spiritStones,
       jade: outcome.jade,
     };
-  }, []);
+  }, [applyMutation]);
 
-  const upgradeSectTech = useCallback((key: keyof SectTechState) => {
-    const nextState = upgradeSectTechAction(stateRef.current, key);
-    if (!nextState) return false;
-    stateRef.current = nextState;
-    setState(nextState);
-    return true;
-  }, []);
+  const upgradeSectTech = useCallback(
+    (key: keyof SectTechState) => {
+      const nextState = upgradeSectTechAction(stateRef.current, key);
+      if (!nextState) return false;
+      applyMutation(() => nextState);
+      return true;
+    },
+    [applyMutation]
+  );
 
   const redeemArenaShop = useCallback(
     (item: 'egg' | 'essence' | 'rune') => {
       const outcome = redeemArenaShopAction(stateRef.current, item);
       if (!outcome) return null;
-      stateRef.current = outcome.nextState;
-      setState(outcome.nextState);
+      applyMutation(() => outcome.nextState);
       return { message: outcome.message };
     },
-    []
+    [applyMutation]
   );
 
-  const updateAudioSettings = useCallback((patch: Partial<AudioSettings>) => {
-    setState((prev) => updateAudioSettingsAction(prev, patch));
-  }, []);
+  const updateAudioSettings = useCallback(
+    (patch: Partial<AudioSettings>) => {
+      applyMutation((prev) => updateAudioSettingsAction(prev, patch));
+    },
+    [applyMutation]
+  );
 
   const resetSave = useCallback(() => {
     const fresh = createInitialState();
-    stateRef.current = fresh;
-    setState(fresh);
+    applyMutation(() => fresh);
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(fresh));
@@ -525,7 +617,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
         // Ignore
       }
     }
-  }, []);
+  }, [applyMutation]);
 
   return React.createElement(
     GameStoreContext.Provider,

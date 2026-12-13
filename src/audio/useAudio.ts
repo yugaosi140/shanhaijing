@@ -64,6 +64,42 @@ export function useAudio(externalSettings?: Partial<AudioSettings>) {
     guofengAudio.playClick();
   }, []);
 
+  const playTabSwitch = useCallback(() => {
+    guofengAudio.playTabSwitch();
+  }, []);
+
+  const playArtifactCast = useCallback(() => {
+    guofengAudio.playArtifactCast();
+  }, []);
+
+  const playStarUp = useCallback(() => {
+    guofengAudio.playStarUp();
+  }, []);
+
+  const playRebirth = useCallback(() => {
+    guofengAudio.playRebirth();
+  }, []);
+
+  const playShield = useCallback(() => {
+    guofengAudio.playShield();
+  }, []);
+
+  const playHeal = useCallback(() => {
+    guofengAudio.playHeal();
+  }, []);
+
+  const playBuff = useCallback(() => {
+    guofengAudio.playBuff();
+  }, []);
+
+  const playDebuff = useCallback(() => {
+    guofengAudio.playDebuff();
+  }, []);
+
+  const playDotTick = useCallback(() => {
+    guofengAudio.playDotTick();
+  }, []);
+
   return {
     settings,
     setSettings,
@@ -74,6 +110,15 @@ export function useAudio(externalSettings?: Partial<AudioSettings>) {
     startBgm,
     stopBgm,
     playClick,
+    playTabSwitch,
+    playArtifactCast,
+    playStarUp,
+    playRebirth,
+    playShield,
+    playHeal,
+    playBuff,
+    playDebuff,
+    playDotTick,
     audio: guofengAudio,
   };
 }
