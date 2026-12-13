@@ -43,7 +43,7 @@ export const ITEM_ART_ASSETS = {
 export type ItemArtKey = keyof typeof ITEM_ART_ASSETS;
 
 export const BEAST_ART_ASSETS: Partial<Record<string, string>> = {
-  // 14 张主系列旗舰异兽高清原画（512x512 JPG）
+  // 20 张主系列旗舰异兽高清原画（512x512 JPG）
   kunpeng: 'assets/beasts/kunpeng.jpg',
   xuanwu: 'assets/beasts/xuanwu.jpg',
   baihu: 'assets/beasts/baihu.jpg',
@@ -58,6 +58,12 @@ export const BEAST_ART_ASSETS: Partial<Record<string, string>> = {
   nuwa: 'assets/beasts/nuwa.jpg',
   taotie: 'assets/beasts/taotie.jpg',
   qilin: 'assets/beasts/qilin.jpg',
+  baize: 'assets/beasts/baize.jpg',
+  xingtian: 'assets/beasts/xingtian.jpg',
+  dijiang: 'assets/beasts/dijiang.jpg',
+  zhurong: 'assets/beasts/zhurong.jpg',
+  gonggong: 'assets/beasts/gonggong.jpg',
+  houtu: 'assets/beasts/houtu.jpg',
   // 12 张扩展山海异兽立绘（512x512 PNG）
   bifang: 'assets/beasts-ext/bifang.png',
   chongmingniao: 'assets/beasts-ext/chongmingniao.png',

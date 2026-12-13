@@ -513,9 +513,9 @@
   position: absolute;
   inset: 0;
   background-size: cover;
-  background-position: center 35%;
-  opacity: 0.42;
-  filter: saturate(1.08) contrast(1.06);
+  background-position: center 32%;
+  opacity: 0.48;
+  filter: saturate(1.1) contrast(1.06);
   pointer-events: none;
 }
 
@@ -523,9 +523,37 @@
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at 26% 50%, rgba(12, 9, 7, 0.35), rgba(10, 8, 6, 0.88) 76%),
-    linear-gradient(180deg, rgba(16, 12, 9, 0.55) 0%, rgba(12, 9, 7, 0.86) 100%);
+    radial-gradient(circle at 24% 52%, rgba(16, 12, 9, 0.22), rgba(9, 7, 6, 0.88) 76%),
+    linear-gradient(180deg, rgba(16, 12, 9, 0.42) 0%, rgba(11, 9, 7, 0.86) 100%);
   pointer-events: none;
+}
+
+.home-hero-topbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.home-scroll-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-gold-bright);
+  background: linear-gradient(135deg, rgba(44, 30, 18, 0.9), rgba(24, 17, 12, 0.94));
+  border: 1px solid rgba(230, 194, 120, 0.55);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.home-scroll-btn:active {
+  transform: scale(0.95);
 }
 
 .home-hero-bagua {
@@ -711,15 +739,29 @@
   background:
     radial-gradient(circle at 35% 30%, #fff0c2 0%, #dfad4e 36%, #7d4c1c 78%, #341d0b 100%);
   border: 2px solid #ffe49f;
-  box-shadow:
-    0 0 28px rgba(230, 194, 120, 0.58),
-    inset 0 -10px 18px rgba(0, 0, 0, 0.45);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  animation: shanhaiFloat 3s ease-in-out infinite;
+  animation: altarEggBreathe 3s ease-in-out infinite;
+}
+
+@keyframes altarEggBreathe {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+    box-shadow:
+      0 0 24px rgba(230, 194, 120, 0.52),
+      0 0 46px rgba(63, 184, 154, 0.18),
+      inset 0 -10px 18px rgba(0, 0, 0, 0.45);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.02);
+    box-shadow:
+      0 0 36px rgba(255, 225, 156, 0.8),
+      0 0 64px rgba(63, 184, 154, 0.3),
+      inset 0 -10px 18px rgba(0, 0, 0, 0.45);
+  }
 }
 
 .altar-egg-art {
@@ -1096,17 +1138,22 @@
 }
 
 .summon-highlight-banner {
-  border-radius: 11px;
-  padding: 9px 10px;
-  margin-bottom: 9px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  padding: 10px 11px;
+  margin-bottom: 10px;
   background:
-    radial-gradient(circle at 20% 50%, rgba(242, 169, 59, 0.28), transparent 65%),
-    linear-gradient(135deg, rgba(64, 34, 22, 0.95), rgba(24, 16, 14, 0.98));
-  border: 1px solid var(--ink-gold-bright);
-  box-shadow: 0 0 22px rgba(242, 169, 59, 0.32);
+    radial-gradient(circle at 18% 50%, rgba(242, 169, 59, 0.34), transparent 64%),
+    radial-gradient(circle at 88% 20%, rgba(201, 64, 56, 0.22), transparent 55%),
+    linear-gradient(135deg, rgba(68, 36, 22, 0.96), rgba(22, 15, 12, 0.98));
+  border: 1.5px solid var(--ink-gold-bright);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 200, 0.32),
+    0 0 24px rgba(242, 169, 59, 0.36);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   animation: cardRevealPop 0.4s ease backwards;
 }
 
@@ -1559,4 +1606,54 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
+}
+
+/* ==========================================================================
+   Round 2 Refinements: 精绘圆章 / 流派卡片 / 山海卷轴鉴赏
+   ========================================================================== */
+.emblem-medallion {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(230, 194, 120, 0.62);
+  background: radial-gradient(circle at 50% 45%, rgba(230, 194, 120, 0.16), rgba(14, 11, 9, 0.94));
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 240, 200, 0.22);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.emblem-medallion img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.lineup-guide-card {
+  border-radius: 10px;
+  border: 1px solid rgba(230, 194, 120, 0.28);
+  background: linear-gradient(155deg, rgba(30, 24, 19, 0.94), rgba(16, 13, 10, 0.96));
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.splash-cover-frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-gold-strong);
+  overflow: hidden;
+  background: #0d0a08;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75);
+}
+
+.splash-cover-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }

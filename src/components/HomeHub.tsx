@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { guofengAudio } from '../audio';
 import { getBeastArtUrl, getSceneArtUrl } from '../assets/artManifest';
+import { BRAND_ART_ASSETS } from '../assets/brandArtPack';
 import { renderBeastPortraitDataUrl } from '../canvas';
 import {
   ADVENTURE_EVENTS,
@@ -22,6 +23,7 @@ import {
   getTodayDateString,
 } from '../state/gameActions';
 import { useGameStore } from '../state/gameStore';
+import { getRedDotSummary } from '../state/selectors';
 import type {
   AdventureEvent,
   BeastRole,
@@ -107,6 +109,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
   const [checkInModalOpen, setCheckInModalOpen] = useState(false);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [sectModalOpen, setSectModalOpen] = useState(false);
+  const [scrollModalOpen, setScrollModalOpen] = useState(false);
   const [saveCodeInput, setSaveCodeInput] = useState('');
   const [leaderArtFailed, setLeaderArtFailed] = useState(false);
 
@@ -401,6 +404,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
     : undefined;
 
   const homeSceneUrl = getSceneArtUrl('home');
+  const redDots = useMemo(() => getRedDotSummary(state, nowMs), [state, nowMs]);
 
   return (
     <div className="screen-stack" data-testid="screen-home">
@@ -414,11 +418,36 @@ export const HomeHub: React.FC<ScreenProps> = ({
         )}
         <div className="home-hero-scenic-mask" />
         <div className="home-hero-bagua" />
+        <div className="home-hero-topbar">
+          <span
+            className="gf-badge"
+            style={{
+              background: 'rgba(18, 13, 10, 0.72)',
+              border: '1px solid rgba(230, 194, 120, 0.42)',
+              color: 'var(--ink-gold-bright)',
+            }}
+          >
+            <CrownSealIcon size={11} />
+            镇殿主将台
+          </span>
+          <button
+            type="button"
+            className="home-scroll-btn"
+            data-testid="btn-shanhai-scroll"
+            onClick={() => {
+              guofengAudio.playClick();
+              setScrollModalOpen(true);
+            }}
+          >
+            <NavCodexIcon size={12} active />
+            山海卷轴
+          </button>
+        </div>
         <div className="home-hero-grid">
           <button
             type="button"
             className={`home-leader-stage ${
-              leaderBeast ? `evo-aura-${leaderBeast.evolution}` : ''
+              leaderBeast ? `evo-aura-${leaderBeast.evolution} evo-stage-${leaderBeast.evolution}` : ''
             }`}
             data-testid="btn-leader-portrait"
             onClick={() => {
@@ -566,6 +595,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
         <button
           type="button"
           className="home-destiny-cell"
+          style={{ position: 'relative' }}
           onClick={() => {
             guofengAudio.playClick();
             setActiveTab('codex');
@@ -576,6 +606,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
             {questSummary.claimed}/{questSummary.total}
             {questSummary.claimable > 0 ? ` · 可领${questSummary.claimable}` : ''}
           </span>
+          {redDots.claimableQuestsCount > 0 && <span className="btn-red-dot" />}
         </button>
 
         <button
@@ -626,6 +657,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
         >
           <CheckInIcon size={14} active={canClaimCheckInToday} />
           签到 ({state.checkInDaysClaimed}/7)
+          {redDots.canCheckIn && <span className="btn-red-dot" />}
         </button>
 
         <button
@@ -639,6 +671,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
         >
           <SectHallIcon size={14} active={state.sectPrayedDate !== todayStr} />
           山海仙盟
+          {redDots.canSectPray && <span className="btn-red-dot" />}
         </button>
 
         <button
@@ -692,6 +725,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
             onClick={handleClaimIdle}
           >
             领取收益
+            {redDots.canClaimIdle && <span className="btn-red-dot" />}
           </button>
           <button
             type="button"
@@ -701,6 +735,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
           >
             <SparkSealIcon size={12} />
             灵脉加速 ({state.fastIdleUsesToday === 0 ? '免费' : '50玉'})
+            {redDots.canFreeFastIdle && <span className="btn-red-dot" />}
           </button>
         </div>
       </section>
@@ -1174,6 +1209,44 @@ export const HomeHub: React.FC<ScreenProps> = ({
                 <DownloadSealIcon size={14} />
                 导入存档
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 山海卷轴鉴赏 Modal */}
+      {scrollModalOpen && (
+        <div
+          className="gf-modal-backdrop"
+          data-testid="shanhai-scroll-modal"
+          onClick={() => setScrollModalOpen(false)}
+        >
+          <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="gf-panel-header" style={{ marginBottom: 0 }}>
+              <h3 className="gf-section-title" style={{ fontSize: 16 }}>
+                <NavCodexIcon size={16} active />
+                太古山海画卷
+              </h3>
+              <button
+                type="button"
+                className="gf-btn gf-btn-sm gf-btn-ghost"
+                onClick={() => setScrollModalOpen(false)}
+                aria-label="关闭山海卷轴"
+              >
+                <CloseSealIcon size={14} />
+              </button>
+            </div>
+
+            <div className="splash-cover-frame">
+              <img src={BRAND_ART_ASSETS.splashCover} alt="山海经异兽录画卷" />
+            </div>
+
+            <div className="codex-scroll-quote">
+              「天地未分，鸿蒙初判；四海八荒之外，九州昆仑之巅，神兽啸傲苍穹，草木皆蕴灵性。执太古神器，布五灵奇阵，遍览《山海》三十二尊灵。」
+            </div>
+
+            <div className="gf-muted" style={{ textAlign: 'center' }}>
+              已收录图鉴 {state.codexUnlocked.length}/{BEASTS.length} · 全队战力 +{state.codexUnlocked.length}%
             </div>
           </div>
         </div>

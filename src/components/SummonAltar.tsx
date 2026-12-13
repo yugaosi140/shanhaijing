@@ -312,19 +312,19 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
 
           {topPull && topPull.tpl && (
             <div
-              className="summon-highlight-banner"
+              className={`summon-highlight-banner rarity-${topPull.tpl.rarity}`}
               data-testid="summon-ssr-highlight"
             >
               <img
                 src={topAiUrl ?? renderBeastPortraitDataUrl(topPull.tpl, 0, 140)}
                 alt={topPull.tpl.name}
+                className="evo-stage-3"
                 style={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: 11,
-                  background: 'rgba(12,9,8,0.88)',
+                  width: 66,
+                  height: 66,
+                  borderRadius: 12,
+                  background: 'rgba(12,9,8,0.9)',
                   border: '1.5px solid var(--ink-gold-bright)',
-                  boxShadow: '0 0 16px rgba(255, 225, 156, 0.42)',
                   objectFit: topAiUrl ? 'cover' : 'contain',
                   objectPosition: 'center 22%',
                   flexShrink: 0,

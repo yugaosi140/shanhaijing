@@ -38,6 +38,7 @@ import {
   getEquippedArtifactParam,
 } from './state/gameActions';
 import { GameProvider, useGameStore } from './state/gameStore';
+import { getRedDotSummary } from './state/selectors';
 import type {
   ActiveTab,
   BattleSnapshot,
@@ -149,7 +150,8 @@ const GameShell: React.FC = () => {
         const tab = NAV_TABS[idx];
         if (tab) {
           ensureAudioUnlocked();
-          guofengAudio.playClick();
+          (guofengAudio as { playTabSwitch?: () => void }).playTabSwitch?.() ??
+            guofengAudio.playClick();
           setActiveTab(tab.id);
         }
       }
@@ -367,6 +369,14 @@ const GameShell: React.FC = () => {
   ]);
 
   const audioOn = state.audio.bgmEnabled || state.audio.sfxEnabled;
+  const redDots = useMemo(() => getRedDotSummary(state), [state]);
+
+  useEffect(() => {
+    if (!audioUnlockedRef.current || activeBattle || !state.audio.bgmEnabled) {
+      return;
+    }
+    guofengAudio.startBgm(state.activeTab === 'summon' ? 'summon' : 'home');
+  }, [activeBattle, state.activeTab, state.audio.bgmEnabled]);
 
   const renderActiveScreen = () => {
     const props = {
@@ -477,6 +487,12 @@ const GameShell: React.FC = () => {
         <nav className="bottom-nav" aria-label="主导航">
           {NAV_TABS.map(({ id, label, testId, Icon }) => {
             const active = state.activeTab === id;
+            const dotCount =
+              id === 'codex' && redDots.claimableQuestsCount > 0
+                ? redDots.claimableQuestsCount
+                : id === 'beasts' && redDots.starUpReadyBeastCount > 0
+                  ? redDots.starUpReadyBeastCount
+                  : 0;
             return (
               <button
                 key={id}
@@ -485,11 +501,22 @@ const GameShell: React.FC = () => {
                 data-testid={testId}
                 onClick={() => {
                   ensureAudioUnlocked();
-                  guofengAudio.playClick();
+                  (guofengAudio as { playTabSwitch?: () => void }).playTabSwitch?.() ??
+                    guofengAudio.playClick();
                   setActiveTab(id);
                 }}
               >
-                <Icon size={20} active={active} />
+                <span className="bottom-nav-icon-wrap">
+                  <Icon size={20} active={active} />
+                  {redDots.tabs[id] && (
+                    <span
+                      className={`nav-red-dot ${dotCount > 0 ? 'numbered' : ''}`}
+                      aria-label="可操作提示"
+                    >
+                      {dotCount > 0 ? (dotCount > 9 ? '9+' : dotCount) : ''}
+                    </span>
+                  )}
+                </span>
                 <span>{label}</span>
               </button>
             );

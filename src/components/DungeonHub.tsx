@@ -14,7 +14,9 @@ import {
   getTowerStage,
   getWorldBossStage,
 } from '../data';
+import { CHAPTER_CHRONICLES } from '../data/metaGuide';
 import { useGameStore } from '../state/gameStore';
+import { simulateStageClearReadiness } from '../strategy';
 import type {
   ArenaTier,
   ChapterStage,
@@ -31,6 +33,7 @@ import {
   CloseSealIcon,
   CrownSealIcon,
   HeartVitalIcon,
+  QuestScrollIcon,
   RefreshSealIcon,
   SecretRealmIcon,
   ShopLanternIcon,
@@ -115,6 +118,11 @@ export const DungeonHub: React.FC<ScreenProps> = ({
   );
 
   const bossStage = useMemo(() => getWorldBossStage(), []);
+
+  const currentStageReadiness = useMemo(
+    () => (currentStage ? simulateStageClearReadiness(state, currentStage) : null),
+    [state, currentStage]
+  );
 
   const launchBattle = (
     mode: 'stage' | 'tower' | 'boss' | 'realm' | 'arena',
@@ -226,6 +234,9 @@ export const DungeonHub: React.FC<ScreenProps> = ({
         const chapterSceneUrl = getSceneArtUrl(chapterBackdrop);
         const activeChapterName =
           stagesInChapter[0]?.chapterName ?? currentStage?.chapterName ?? '南山经';
+        const chapterChronicle = CHAPTER_CHRONICLES.find(
+          (c) => c.chapterIndex === selectedChapter
+        );
 
         return (
         <>
@@ -315,6 +326,57 @@ export const DungeonHub: React.FC<ScreenProps> = ({
               ))}
             </div>
 
+            {chapterChronicle && (
+              <div
+                data-testid="chapter-chronicle-card"
+                style={{
+                  marginBottom: 8,
+                  padding: '7px 9px',
+                  borderRadius: 9,
+                  background: 'rgba(15, 11, 9, 0.88)',
+                  border: '1px solid rgba(230, 194, 120, 0.25)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 3,
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                    fontSize: 11,
+                  }}
+                >
+                  <span
+                    style={{
+                      color: 'var(--ink-gold)',
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                    }}
+                  >
+                    <QuestScrollIcon size={12} />
+                    山海卷宗·古籍典故
+                  </span>
+                  <span style={{ color: '#6ce3c4', fontWeight: 700, fontSize: 10 }}>
+                    推荐战力 {formatPower(chapterChronicle.recommendedPower)}
+                  </span>
+                </div>
+                <div
+                  className="gf-muted"
+                  style={{ fontSize: 10.5, fontFamily: 'var(--font-serif)', color: 'var(--text-secondary)' }}
+                >
+                  {chapterChronicle.classicSource}
+                </div>
+                <div className="gf-muted" style={{ fontSize: 10 }}>
+                  战术提示：{chapterChronicle.tacticalTip}
+                </div>
+              </div>
+            )}
+
             {currentStage && (
               <div
                 style={{
@@ -352,6 +414,57 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                   <AdventureIcon size={14} />
                   挑战当前关
                 </button>
+              </div>
+            )}
+
+            {currentStage && currentStageReadiness && (
+              <div
+                data-testid="stage-readiness-bar"
+                style={{
+                  marginTop: 7,
+                  padding: '6px 9px',
+                  borderRadius: 9,
+                  background: 'rgba(14, 11, 9, 0.9)',
+                  border: `1px solid ${
+                    currentStageReadiness.winRate >= 0.99
+                      ? 'rgba(63, 184, 154, 0.45)'
+                      : currentStageReadiness.winRate > 0
+                        ? 'rgba(242, 169, 59, 0.45)'
+                        : 'rgba(229, 98, 86, 0.45)'
+                  }`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  fontSize: 10.5,
+                }}
+              >
+                <span
+                  style={{
+                    fontWeight: 700,
+                    flexShrink: 0,
+                    color:
+                      currentStageReadiness.winRate >= 0.99
+                        ? 'var(--ink-jade-bright)'
+                        : currentStageReadiness.winRate > 0
+                          ? 'var(--ink-gold-bright)'
+                          : '#ff8a7a',
+                  }}
+                >
+                  战前推演 · 胜率 {Math.round(currentStageReadiness.winRate * 100)}%
+                </span>
+                <span
+                  className="gf-muted"
+                  style={{
+                    minWidth: 0,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                  title={currentStageReadiness.suggestions[0]}
+                >
+                  {currentStageReadiness.suggestions[0]}
+                </span>
               </div>
             )}
           </section>

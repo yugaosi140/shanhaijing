@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBeastArtUrl, getSceneArtUrl } from '../assets/artManifest';
 import { guofengAudio } from '../audio';
+import { BEAST_MAP } from '../data';
 import {
   ArenaIcon,
   BattlePauseIcon,
@@ -17,11 +18,12 @@ import type {
   BattleEvent,
   BattleSnapshot,
   BattleUnitState,
+  Rarity,
   SkillEffectType,
   StageBackdrop,
   VfxStyle,
 } from '../types/game';
-import { drawBeast } from './beastRenderer';
+import { drawBeast, renderBeastPortraitDataUrl } from './beastRenderer';
 import { VfxSystem } from './vfxSystem';
 
 // Module-level async image preload cache (safe in Node / headless environments)
@@ -172,6 +174,17 @@ const BUFF_LABELS: Partial<Record<SkillEffectType, string>> = {
   shield: '护盾',
 };
 
+const RARITY_AURA: Record<
+  Rarity,
+  { color: string; glow: string; rings: number; ticks: number }
+> = {
+  R: { color: '#8ab8a8', glow: 'rgba(138, 184, 168, 0.24)', rings: 1, ticks: 0 },
+  SR: { color: '#64c2ff', glow: 'rgba(100, 194, 255, 0.34)', rings: 1, ticks: 4 },
+  SSR: { color: '#f2b84b', glow: 'rgba(242, 184, 75, 0.42)', rings: 2, ticks: 6 },
+  UR: { color: '#d08aff', glow: 'rgba(208, 138, 255, 0.5)', rings: 2, ticks: 8 },
+  SP: { color: '#ff784f', glow: 'rgba(255, 198, 96, 0.62)', rings: 3, ticks: 8 },
+};
+
 function getSlotCoords(
   side: 'ally' | 'enemy',
   slotIndex: number,
@@ -180,14 +193,14 @@ function getSlotCoords(
 ): { x: number; y: number } {
   const isFront = slotIndex <= 1;
   const xNorm =
-    side === 'ally' ? (isFront ? 0.31 : 0.145) : isFront ? 0.69 : 0.855;
+    side === 'ally' ? (isFront ? 0.34 : 0.145) : isFront ? 0.66 : 0.855;
 
-  let yNorm = 0.58;
+  let yNorm = 0.54;
   if (isFront) {
-    yNorm = slotIndex === 0 ? 0.49 : 0.68;
+    yNorm = slotIndex === 0 ? 0.43 : 0.66;
   } else {
     const backIdx = (slotIndex - 2) % 3;
-    yNorm = backIdx === 0 ? 0.42 : backIdx === 1 ? 0.59 : 0.76;
+    yNorm = backIdx === 0 ? 0.33 : backIdx === 1 ? 0.54 : 0.75;
   }
 
   return {
@@ -429,6 +442,345 @@ function drawBackdrop(
   ctx.globalAlpha = 1;
 }
 
+function drawMedallionPath(ctx: CanvasRenderingContext2D, r: number, octagonal: boolean): void {
+  ctx.beginPath();
+  if (octagonal) {
+    const k = r * 1.04;
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4 + Math.PI / 8;
+      const px = Math.cos(a) * k;
+      const py = Math.sin(a) * k;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  } else {
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+  }
+}
+
+function drawScrollPortraitMedallion(
+  ctx: CanvasRenderingContext2D,
+  unit: RenderUnit,
+  portraitImg: HTMLImageElement,
+  r: number,
+  time: number,
+): void {
+  const evo = unit.evolution;
+  const skin = unit.skin ?? 'classic';
+  const rarityCfg = RARITY_AURA[unit.rarity] ?? RARITY_AURA.R;
+  const frameColor =
+    skin === 'gilded' ? '#ffd466' : skin === 'ink' ? '#d9483b' : rarityCfg.color;
+  const isOctagonal = evo >= 2 || unit.rarity === 'UR' || unit.rarity === 'SP';
+
+  // Evolution 1+: twin luminous spirit-wing arcs behind medallion
+  if (evo >= 1 && unit.alive) {
+    const wingFlap = Math.sin(time * 3.4 + unit.slotIndex) * 0.08;
+    ctx.save();
+    ctx.strokeStyle = frameColor;
+    ctx.globalAlpha = 0.55 + evo * 0.1;
+    ctx.lineWidth = 1.6 + evo * 0.35;
+    for (const dir of [-1, 1]) {
+      ctx.save();
+      ctx.scale(dir, 1);
+      ctx.rotate(wingFlap);
+      ctx.beginPath();
+      ctx.arc(r * 0.52, -r * 0.08, r * (0.85 + evo * 0.08), -0.95, 0.75);
+      ctx.stroke();
+      if (evo >= 2) {
+        ctx.beginPath();
+        ctx.arc(r * 0.65, -r * 0.14, r * 0.68, -0.75, 0.55);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // Evolution 2+: upper crown star-sparks & floating beads
+  if (evo >= 2 && unit.alive) {
+    const sparkCount = evo >= 3 ? 5 : 3;
+    ctx.save();
+    for (let i = 0; i < sparkCount; i++) {
+      const a = -Math.PI * 0.8 + ((i + 0.5) / sparkCount) * Math.PI * 0.6;
+      const orbitR = r * 1.24 + Math.sin(time * 3 + i) * 2;
+      const sx = Math.cos(a) * orbitR;
+      const sy = Math.sin(a) * orbitR;
+      ctx.fillStyle = i % 2 === 0 ? '#fff5cc' : frameColor;
+      ctx.beginPath();
+      ctx.arc(sx, sy, evo >= 3 ? 2.4 : 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Dark-jade medallion backdrop & clipped HD portrait
+  ctx.save();
+  drawMedallionPath(ctx, r, isOctagonal);
+  ctx.save();
+  ctx.clip();
+
+  const jadeBg = ctx.createRadialGradient(0, -r * 0.15, r * 0.1, 0, 0, r * 1.1);
+  jadeBg.addColorStop(0, '#2a221c');
+  jadeBg.addColorStop(1, '#090b0b');
+  ctx.fillStyle = jadeBg;
+  ctx.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+
+  // Horizontal mirror for enemy side so units face each other across the arena
+  ctx.save();
+  if (unit.side === 'enemy') {
+    ctx.scale(-1, 1);
+  }
+  const aspect = portraitImg.naturalWidth / Math.max(1, portraitImg.naturalHeight);
+  const targetSize = r * 2.15;
+  const drawW = aspect >= 1 ? targetSize * aspect : targetSize;
+  const drawH = aspect >= 1 ? targetSize : targetSize / aspect;
+  ctx.drawImage(portraitImg, -drawW * 0.5, -drawH * 0.52, drawW, drawH);
+  ctx.restore();
+
+  // Skin visual filter overlays
+  if (skin === 'gilded') {
+    const goldGrad = ctx.createLinearGradient(-r, -r, r, r);
+    goldGrad.addColorStop(0, 'rgba(255, 224, 122, 0.28)');
+    goldGrad.addColorStop(0.5, 'rgba(217, 138, 28, 0.14)');
+    goldGrad.addColorStop(1, 'rgba(255, 240, 180, 0.24)');
+    ctx.fillStyle = goldGrad;
+    ctx.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+  } else if (skin === 'ink') {
+    ctx.fillStyle = 'rgba(18, 22, 30, 0.4)';
+    ctx.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+  }
+
+  // Soft edge vignette so portrait melts seamlessly into the dark-jade frame
+  const vig = ctx.createRadialGradient(0, 0, r * 0.56, 0, 0, r * 1.05);
+  vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vig.addColorStop(0.78, 'rgba(8, 6, 5, 0.34)');
+  vig.addColorStop(1, 'rgba(6, 5, 4, 0.78)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+  ctx.restore();
+
+  // Outer dark-jade + gilded frame rim
+  ctx.strokeStyle = '#120d0a';
+  ctx.lineWidth = 3.2;
+  drawMedallionPath(ctx, r + 0.5, isOctagonal);
+  ctx.stroke();
+
+  ctx.strokeStyle = frameColor;
+  ctx.lineWidth = evo >= 3 ? 2.4 : 1.8;
+  drawMedallionPath(ctx, r, isOctagonal);
+  ctx.stroke();
+
+  if (evo >= 3 || unit.rarity === 'SP') {
+    ctx.strokeStyle = 'rgba(255, 245, 204, 0.72)';
+    ctx.lineWidth = 1;
+    drawMedallionPath(ctx, r + 3.5, isOctagonal);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawBattleScrollUnit(
+  ctx: CanvasRenderingContext2D,
+  unit: RenderUnit,
+  ux: number,
+  uy: number,
+  unitSize: number,
+  time: number,
+): void {
+  const portraitImg = getCachedImage(getBeastArtUrl(unit.templateId));
+  const rarityCfg = RARITY_AURA[unit.rarity] ?? RARITY_AURA.R;
+  const facing = unit.side === 'ally' ? 1 : -1;
+  const radius = unitSize * 0.43;
+
+  // 1. Perspective ground shadow + rarity-tiered rotating ancient rune ring
+  const groundY = uy + unitSize * 0.37;
+  ctx.save();
+  ctx.translate(ux, groundY);
+  ctx.scale(1, 0.36);
+
+  const shadowGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, radius * 1.18);
+  shadowGrad.addColorStop(0, unit.alive ? 'rgba(6, 4, 3, 0.64)' : 'rgba(6, 4, 3, 0.34)');
+  shadowGrad.addColorStop(1, 'rgba(6, 4, 3, 0)');
+  ctx.fillStyle = shadowGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * 1.18, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (unit.alive) {
+    ctx.rotate(time * (unit.rarity === 'SP' ? 1.1 : 0.65) * facing);
+    ctx.strokeStyle = rarityCfg.color;
+    ctx.globalAlpha = 0.52;
+    ctx.lineWidth = unit.rarity === 'SP' || unit.rarity === 'UR' ? 2.2 : 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.06, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (rarityCfg.rings >= 2) {
+      ctx.globalAlpha = 0.38;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.84, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (rarityCfg.ticks > 0) {
+      ctx.globalAlpha = 0.72;
+      for (let i = 0; i < rarityCfg.ticks; i++) {
+        const a = (i * Math.PI * 2) / rarityCfg.ticks;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * radius * 0.9, Math.sin(a) * radius * 0.9);
+        ctx.lineTo(Math.cos(a) * radius * 1.14, Math.sin(a) * radius * 1.14);
+        ctx.stroke();
+      }
+    }
+
+    if (unit.rage >= unit.maxRage) {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 6.5);
+      ctx.globalAlpha = 0.45 + pulse * 0.4;
+      ctx.strokeStyle = '#ffe5a3';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * (1.24 + pulse * 0.1), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // Compute combat motion transforms (idle breathing, attack lunge tilt, ult scale-up, hit shake, KO fade)
+  const bob = unit.alive ? Math.sin(time * 2.8 + unit.slotIndex * 1.3) * 2.2 : 6;
+  const hitShakeX = unit.hitFlashTimer > 0 && unit.alive ? Math.sin(time * 68) * 2.6 : 0;
+  let scale = unit.alive ? 1 + Math.sin(time * 2.8 + unit.slotIndex * 1.3) * 0.014 : 0.92;
+  let tilt = 0;
+  if (unit.alive && unit.animState === 'ult') {
+    scale = 1.16;
+    tilt = facing * 0.05;
+  } else if (unit.alive && unit.animState === 'attack') {
+    scale = 1.06;
+    tilt = facing * 0.08;
+  } else if (unit.alive && unit.animState === 'hit') {
+    scale = 0.95;
+    tilt = -facing * 0.08;
+  }
+
+  // 2. Attack lunge directional motion afterimages
+  if (
+    unit.alive &&
+    (unit.animState === 'attack' || unit.animState === 'ult') &&
+    (Math.abs(unit.offsetX) > 4 || Math.abs(unit.offsetY) > 4)
+  ) {
+    for (let g = 3; g >= 1; g--) {
+      const frac = g * 0.26;
+      const gx = unit.baseX + unit.offsetX * (1 - frac);
+      const gy = unit.baseY + unit.offsetY * (1 - frac) + bob;
+      ctx.save();
+      ctx.globalAlpha = g === 3 ? 0.12 : g === 2 ? 0.22 : 0.34;
+      if (portraitImg) {
+        ctx.translate(gx, gy);
+        ctx.scale(scale * (1 - g * 0.03), scale * (1 - g * 0.03));
+        drawScrollPortraitMedallion(ctx, unit, portraitImg, radius, time);
+      } else {
+        drawBeast(ctx, unit.visual, {
+          x: gx,
+          y: gy,
+          size: unitSize,
+          time,
+          evolution: unit.evolution,
+          rarity: unit.rarity,
+          facing,
+          state: unit.animState,
+          hpRatio: unit.hp / Math.max(1, unit.maxHp),
+          templateId: unit.templateId,
+          skin: unit.skin,
+        });
+      }
+      ctx.restore();
+    }
+  }
+
+  // 3. Ultimate golden sunburst rays behind active caster
+  if (unit.alive && unit.animState === 'ult') {
+    ctx.save();
+    ctx.translate(ux + hitShakeX, uy + bob);
+    ctx.rotate(time * 1.9);
+    const rayGrad = ctx.createRadialGradient(0, 0, radius * 0.4, 0, 0, radius * 1.9);
+    rayGrad.addColorStop(0, 'rgba(255, 240, 175, 0.55)');
+    rayGrad.addColorStop(1, 'rgba(255, 195, 70, 0)');
+    ctx.fillStyle = rayGrad;
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-radius * 0.22, -radius * 1.85);
+      ctx.lineTo(radius * 0.22, -radius * 1.85);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 4. Main unit body (HD Scroll Medallion or drawBeast fallback)
+  ctx.save();
+  if (!unit.alive) {
+    ctx.globalAlpha = 0.28;
+  }
+  if (portraitImg) {
+    ctx.save();
+    ctx.translate(ux + hitShakeX, uy + bob);
+    ctx.rotate(tilt);
+    ctx.scale(scale, scale);
+    drawScrollPortraitMedallion(ctx, unit, portraitImg, radius, time);
+    ctx.restore();
+  } else {
+    drawBeast(ctx, unit.visual, {
+      x: ux + hitShakeX,
+      y: uy + bob,
+      size: unitSize * scale,
+      time,
+      evolution: unit.evolution,
+      rarity: unit.rarity,
+      facing,
+      state: unit.alive ? unit.animState : 'ko',
+      hpRatio: unit.hp / Math.max(1, unit.maxHp),
+      templateId: unit.templateId,
+      skin: unit.skin,
+    });
+  }
+
+  // KO shattered dark-ink crack overlay
+  if (!unit.alive) {
+    ctx.translate(ux + hitShakeX, uy + bob);
+    ctx.globalAlpha = 0.65;
+    ctx.strokeStyle = '#0d0907';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-radius * 0.4, -radius * 0.5);
+    ctx.lineTo(0, 0);
+    ctx.lineTo(radius * 0.45, radius * 0.4);
+    ctx.moveTo(radius * 0.3, -radius * 0.35);
+    ctx.lineTo(-radius * 0.35, radius * 0.3);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 5. Platinum-gold hit flash pulse overlay
+  if (unit.hitFlashTimer > 0 && unit.alive) {
+    const flashRatio = Math.min(1, unit.hitFlashTimer / 0.14);
+    ctx.save();
+    ctx.translate(ux + hitShakeX, uy + bob);
+    ctx.globalAlpha = flashRatio * 0.72;
+    const hitGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, radius * 1.25);
+    hitGrad.addColorStop(0, '#ffffff');
+    hitGrad.addColorStop(0.45, 'rgba(255, 228, 165, 0.78)');
+    hitGrad.addColorStop(1, 'rgba(255, 112, 56, 0)');
+    ctx.fillStyle = hitGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 function drawUnitHud(
   ctx: CanvasRenderingContext2D,
   unit: RenderUnit,
@@ -437,60 +789,77 @@ function drawUnitHud(
   unitSize: number,
 ): void {
   if (!unit.alive) return;
-  const barW = Math.max(46, unitSize * 0.92);
-  const hpH = 5.5;
-  const rageH = 3;
-  const topY = y - unitSize * 0.62;
+  const barW = Math.max(46, Math.min(72, unitSize * 0.94));
+  const hpH = 5;
+  const rageH = 2.8;
+  const topY = y - unitSize * 0.56;
+  const rarityCfg = RARITY_AURA[unit.rarity] ?? RARITY_AURA.R;
 
   ctx.save();
-  // Name label
-  ctx.font = '600 10px "PingFang SC", "Microsoft YaHei", sans-serif';
+  // Crisp name label + rarity dot
+  ctx.font = '600 9.5px "PingFang SC", "Microsoft YaHei", sans-serif';
   ctx.textAlign = 'center';
-  ctx.lineWidth = 2.5;
+  const textW = ctx.measureText(unit.name).width;
+  const dotX = x - textW * 0.5 - 6;
+  const dotY = topY - 7;
+  ctx.fillStyle = rarityCfg.color;
+  ctx.beginPath();
+  ctx.arc(dotX, dotY, 2.5, 0, Math.PI * 2);
+  ctx.fill();
   ctx.strokeStyle = '#0d0907';
-  ctx.strokeText(unit.name, x, topY - 4);
-  ctx.fillStyle = unit.side === 'ally' ? '#f6eedc' : '#ffd0c7';
-  ctx.fillText(unit.name, x, topY - 4);
+  ctx.lineWidth = 1;
+  ctx.stroke();
 
-  // HP bar background
+  ctx.lineWidth = 2.8;
+  ctx.strokeStyle = '#0b0806';
+  ctx.strokeText(unit.name, x + 2, topY - 4);
+  ctx.fillStyle = unit.side === 'ally' ? '#f8f0df' : '#ffd2c9';
+  ctx.fillText(unit.name, x + 2, topY - 4);
+
+  // HP & Rage bar background
   const left = x - barW / 2;
-  ctx.fillStyle = 'rgba(10, 8, 7, 0.85)';
+  ctx.fillStyle = 'rgba(9, 7, 6, 0.9)';
   ctx.fillRect(left - 1, topY - 1, barW + 2, hpH + rageH + 3);
+  ctx.strokeStyle = 'rgba(230, 194, 120, 0.35)';
+  ctx.lineWidth = 0.8;
+  ctx.strokeRect(left - 1, topY - 1, barW + 2, hpH + rageH + 3);
 
   const hpRatio = Math.max(0, Math.min(1, unit.hp / Math.max(1, unit.maxHp)));
-  ctx.fillStyle = unit.side === 'ally' ? '#3fb89a' : '#d6453d';
+  ctx.fillStyle = unit.side === 'ally' ? '#3fc49f' : '#e0483e';
   ctx.fillRect(left, topY, barW * hpRatio, hpH);
 
   // Shield overlay bar
   if (unit.shield > 0) {
     const shieldRatio = Math.min(1, unit.shield / Math.max(1, unit.maxHp));
-    ctx.fillStyle = 'rgba(140, 211, 255, 0.85)';
-    ctx.fillRect(left, topY, barW * shieldRatio, 2.5);
+    ctx.fillStyle = 'rgba(148, 220, 255, 0.9)';
+    ctx.fillRect(left, topY, barW * shieldRatio, 2.4);
   }
 
   // Rage bar
   const rageRatio = Math.max(0, Math.min(1, unit.rage / Math.max(1, unit.maxRage)));
-  ctx.fillStyle = '#e6c278';
+  ctx.fillStyle = unit.rage >= unit.maxRage ? '#ffe58f' : '#e6b85c';
   ctx.fillRect(left, topY + hpH + 1, barW * rageRatio, rageH);
 
-  // Active buff badges
+  // Active buff badges placed cleanly below the ground ring so they never crowd neighbors
   if (unit.buffs.length > 0) {
     const shown = unit.buffs.slice(0, 3);
-    ctx.font = '600 8.5px "PingFang SC", sans-serif';
+    const totalBuffW = shown.length * 20 - 2;
+    const startX = x - totalBuffW * 0.5;
+    const by = y + unitSize * 0.4;
+    ctx.font = '600 8px "PingFang SC", sans-serif';
     shown.forEach((buff, idx) => {
       const label = BUFF_LABELS[buff.kind] ?? '灵';
-      const bx = left + idx * 21;
-      const by = topY + hpH + rageH + 4;
+      const bx = startX + idx * 20;
       const isDebuff =
         buff.kind === 'burn' ||
         buff.kind === 'poison' ||
         buff.kind === 'stun' ||
         buff.kind === 'debuff_def';
-      ctx.fillStyle = isDebuff ? 'rgba(168, 42, 42, 0.88)' : 'rgba(34, 108, 88, 0.88)';
-      ctx.fillRect(bx, by, 19, 11);
+      ctx.fillStyle = isDebuff ? 'rgba(168, 42, 42, 0.9)' : 'rgba(30, 102, 82, 0.9)';
+      ctx.fillRect(bx, by, 18, 10);
       ctx.fillStyle = '#fff5e0';
       ctx.textAlign = 'center';
-      ctx.fillText(label, bx + 9.5, by + 8.5);
+      ctx.fillText(label, bx + 9, by + 8);
     });
   }
   ctx.restore();
@@ -579,13 +948,24 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
       }
     }
     const allyRows = snapshot.initialAllies
-      .map((u) => ({
-        uid: u.uid,
-        name: u.name,
-        damage: dmgByUid.get(u.uid) ?? 0,
-        heal: healByUid.get(u.uid) ?? 0,
-        totalScore: (dmgByUid.get(u.uid) ?? 0) + (healByUid.get(u.uid) ?? 0),
-      }))
+      .map((u) => {
+        const aiUrl = getBeastArtUrl(u.templateId);
+        const tpl = BEAST_MAP[u.templateId];
+        const avatarUrl =
+          aiUrl ??
+          (tpl && typeof document !== 'undefined'
+            ? renderBeastPortraitDataUrl(tpl, u.evolution, 64, u.skin ?? 'classic')
+            : '');
+        return {
+          uid: u.uid,
+          templateId: u.templateId,
+          name: u.name,
+          avatarUrl,
+          damage: dmgByUid.get(u.uid) ?? 0,
+          heal: healByUid.get(u.uid) ?? 0,
+          totalScore: (dmgByUid.get(u.uid) ?? 0) + (healByUid.get(u.uid) ?? 0),
+        };
+      })
       .sort((a, b) => b.totalScore - a.totalScore);
 
     const maxScore = Math.max(1, ...allyRows.map((r) => r.totalScore));
@@ -770,6 +1150,11 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                 `+${ev.amount.toLocaleString('zh-CN')}`,
                 'heal',
               );
+              try {
+                (guofengAudio as { playHeal?: () => void }).playHeal?.();
+              } catch {
+                // Safe no-op
+              }
             }
           }
           return 0.14;
@@ -786,6 +1171,24 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                 `护盾 +${ev.amount.toLocaleString('zh-CN')}`,
                 'shield',
               );
+              try {
+                const ga = guofengAudio as {
+                  playShield?: () => void;
+                  playArtifactCast?: () => void;
+                };
+                if (
+                  ev.round === 1 &&
+                  artifactName &&
+                  ev.targetUid.startsWith('ally_') &&
+                  ev.sourceUid === ev.targetUid
+                ) {
+                  ga.playArtifactCast?.();
+                } else {
+                  ga.playShield?.();
+                }
+              } catch {
+                // Safe no-op
+              }
             }
           }
           return 0.12;
@@ -797,6 +1200,19 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
             if (!fastForward) {
               const label = BUFF_LABELS[ev.kind] ?? ev.kind;
               vfx.spawnFloatingText(target.baseX, target.baseY - 34, label, 'status');
+              try {
+                const ga = guofengAudio as {
+                  playBuff?: () => void;
+                  playDebuff?: () => void;
+                };
+                if (ev.kind === 'buff_atk' || ev.kind === 'buff_def') {
+                  ga.playBuff?.();
+                } else {
+                  ga.playDebuff?.();
+                }
+              } catch {
+                // Safe no-op
+              }
             }
           }
           return 0.1;
@@ -818,6 +1234,11 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                 `${ev.kind === 'burn' ? '灼烧' : '毒伤'} -${ev.amount}`,
                 'dot',
               );
+              try {
+                (guofengAudio as { playDotTick?: () => void }).playDotTick?.();
+              } catch {
+                // Safe no-op
+              }
             }
           }
           return 0.14;
@@ -1054,7 +1475,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
 
         drawBackdrop(ctx, snapshot.backdrop, width, height, elapsedTime);
 
-        const unitSize = Math.min(width * 0.215, height * 0.178);
+        const unitSize = Math.min(width * 0.18, height * 0.156);
         const sortedUnits = Array.from(unitsRef.current.values()).sort(
           (a, b) => a.baseY - b.baseY,
         );
@@ -1062,85 +1483,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
         for (const u of sortedUnits) {
           const ux = u.baseX + u.offsetX;
           const uy = u.baseY + u.offsetY;
-
-          // Subtle pulsing golden aura ring when full rage (ready to cast Ultimate)
-          if (u.alive && u.rage >= u.maxRage) {
-            const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 6.2);
-            const ringR = unitSize * (0.54 + pulse * 0.08);
-            ctx.save();
-            const rageAura = ctx.createRadialGradient(ux, uy, ringR * 0.45, ux, uy, ringR * 1.15);
-            rageAura.addColorStop(0, 'rgba(255, 224, 140, 0)');
-            rageAura.addColorStop(0.7, `rgba(255, 215, 110, ${0.22 + pulse * 0.16})`);
-            rageAura.addColorStop(1, 'rgba(255, 215, 110, 0)');
-            ctx.fillStyle = rageAura;
-            ctx.beginPath();
-            ctx.arc(ux, uy, ringR * 1.15, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.strokeStyle = `rgba(255, 229, 154, ${0.48 + pulse * 0.36})`;
-            ctx.lineWidth = 1.8;
-            ctx.beginPath();
-            ctx.ellipse(ux, uy + unitSize * 0.28, ringR * 0.92, ringR * 0.3, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-          }
-
-          // Attack lunge motion afterimages
-          if (
-            u.alive &&
-            (u.animState === 'attack' || u.animState === 'ult') &&
-            (Math.abs(u.offsetX) > 4 || Math.abs(u.offsetY) > 4)
-          ) {
-            for (let g = 2; g >= 1; g--) {
-              const frac = g * 0.34;
-              ctx.save();
-              ctx.globalAlpha = g === 2 ? 0.18 : 0.32;
-              drawBeast(ctx, u.visual, {
-                x: u.baseX + u.offsetX * (1 - frac),
-                y: u.baseY + u.offsetY * (1 - frac),
-                size: unitSize,
-                time: elapsedTime,
-                evolution: u.evolution,
-                rarity: u.rarity,
-                facing: u.side === 'ally' ? 1 : -1,
-                state: u.animState,
-                hpRatio: u.hp / Math.max(1, u.maxHp),
-                templateId: u.templateId,
-                skin: u.skin,
-              });
-              ctx.restore();
-            }
-          }
-
-          drawBeast(ctx, u.visual, {
-            x: ux,
-            y: uy,
-            size: unitSize,
-            time: elapsedTime,
-            evolution: u.evolution,
-            rarity: u.rarity,
-            facing: u.side === 'ally' ? 1 : -1,
-            state: u.alive ? u.animState : 'ko',
-            hpRatio: u.hp / Math.max(1, u.maxHp),
-            templateId: u.templateId,
-            skin: u.skin,
-          });
-
-          // Crisp impact hit-flash pulse overlay
-          if (u.hitFlashTimer > 0 && u.alive) {
-            const flashRatio = Math.min(1, u.hitFlashTimer / 0.14);
-            ctx.save();
-            ctx.globalAlpha = flashRatio * 0.68;
-            const hitGrad = ctx.createRadialGradient(ux, uy, 2, ux, uy, unitSize * 0.56);
-            hitGrad.addColorStop(0, '#ffffff');
-            hitGrad.addColorStop(0.45, 'rgba(255, 224, 156, 0.72)');
-            hitGrad.addColorStop(1, 'rgba(255, 112, 56, 0)');
-            ctx.fillStyle = hitGrad;
-            ctx.beginPath();
-            ctx.arc(ux, uy, unitSize * 0.56, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          }
+          drawBattleScrollUnit(ctx, u, ux, uy, unitSize, elapsedTime);
           drawUnitHud(ctx, u, ux, uy, unitSize);
         }
 
@@ -1513,18 +1856,21 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  width: '48px',
-                  height: '48px',
+                  width: '54px',
+                  height: '54px',
                   borderRadius: '999px',
                   background: isVictory
-                    ? 'radial-gradient(circle, rgba(230, 194, 120, 0.3), rgba(230, 194, 120, 0.05))'
-                    : 'radial-gradient(circle, rgba(201, 64, 56, 0.3), rgba(201, 64, 56, 0.05))',
-                  border: `1px solid ${isVictory ? '#e6c278' : '#c94038'}`,
+                    ? 'radial-gradient(circle, rgba(255, 224, 140, 0.42), rgba(230, 194, 120, 0.08))'
+                    : 'radial-gradient(circle, rgba(235, 86, 72, 0.38), rgba(201, 64, 56, 0.08))',
+                  border: `1.5px solid ${isVictory ? '#ffe19c' : '#e0564a'}`,
+                  boxShadow: isVictory
+                    ? '0 0 22px rgba(242, 184, 75, 0.45), inset 0 0 10px rgba(255, 232, 168, 0.3)'
+                    : '0 0 22px rgba(201, 64, 56, 0.45), inset 0 0 10px rgba(239, 92, 82, 0.25)',
                   color: isVictory ? '#ffe19c' : '#ef5c52',
                   marginBottom: '6px',
                 }}
               >
-                {isVictory ? <TrophyCupIcon size={24} /> : <ArenaIcon size={24} />}
+                {isVictory ? <TrophyCupIcon size={26} /> : <ArenaIcon size={26} />}
               </div>
               <h2
                 style={{
@@ -1625,63 +1971,92 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                     key={row.uid}
                     style={{
                       display: 'flex',
-                      flexDirection: 'column',
-                      gap: '3px',
+                      alignItems: 'center',
+                      gap: '8px',
                     }}
                   >
+                    {row.avatarUrl && (
+                      <img
+                        src={row.avatarUrl}
+                        alt={row.name}
+                        style={{
+                          width: '28px',
+                          height: '28px',
+                          borderRadius: '999px',
+                          objectFit: 'cover',
+                          flexShrink: 0,
+                          border: isMvp
+                            ? '1.5px solid #ffd466'
+                            : '1px solid rgba(230, 194, 120, 0.4)',
+                          boxShadow: isMvp ? '0 0 8px rgba(242, 184, 75, 0.45)' : undefined,
+                          background: '#120d0a',
+                        }}
+                      />
+                    )}
                     <div
                       style={{
+                        flex: 1,
+                        minWidth: 0,
                         display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        fontSize: '12px',
-                        color: '#f6eedc',
-                      }}
-                    >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600 }}>
-                        {isMvp && (
-                          <span
-                            style={{
-                              padding: '1px 5px',
-                              borderRadius: '4px',
-                              background: 'linear-gradient(90deg, #e6c278, #f2a93b)',
-                              color: '#1b1208',
-                              fontSize: '9px',
-                              fontWeight: 800,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '2px',
-                            }}
-                          >
-                            <CrownSealIcon size={10} color="#1b1208" />
-                            <span>MVP</span>
-                          </span>
-                        )}
-                        <span>{row.name}</span>
-                      </span>
-                      <span style={{ color: '#c9bba2', fontSize: '11px' }}>
-                        伤 {row.damage.toLocaleString('zh-CN')}
-                        {row.heal > 0 ? ` · 疗 ${row.heal.toLocaleString('zh-CN')}` : ''}
-                      </span>
-                    </div>
-                    <div
-                      style={{
-                        height: '5px',
-                        borderRadius: '999px',
-                        background: 'rgba(255, 255, 255, 0.08)',
-                        overflow: 'hidden',
+                        flexDirection: 'column',
+                        gap: '3px',
                       }}
                     >
                       <div
                         style={{
-                          width: `${pct}%`,
-                          height: '100%',
-                          borderRadius: '999px',
-                          background: isMvp
-                            ? 'linear-gradient(90deg, #e6c278, #ffcf56)'
-                            : 'linear-gradient(90deg, #3fb89a, #6ce3c4)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          fontSize: '12px',
+                          color: '#f6eedc',
                         }}
-                      />
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600, minWidth: 0 }}>
+                          {isMvp && (
+                            <span
+                              style={{
+                                padding: '1px 5px',
+                                borderRadius: '4px',
+                                background: 'linear-gradient(90deg, #e6c278, #f2a93b)',
+                                color: '#1b1208',
+                                fontSize: '9px',
+                                fontWeight: 800,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '2px',
+                                flexShrink: 0,
+                              }}
+                            >
+                              <CrownSealIcon size={10} color="#1b1208" />
+                              <span>MVP</span>
+                            </span>
+                          )}
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.name}</span>
+                        </span>
+                        <span style={{ color: '#c9bba2', fontSize: '11px', flexShrink: 0 }}>
+                          伤 {row.damage.toLocaleString('zh-CN')}
+                          {row.heal > 0 ? ` · 疗 ${row.heal.toLocaleString('zh-CN')}` : ''}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          height: '5px',
+                          borderRadius: '999px',
+                          background: 'rgba(255, 255, 255, 0.08)',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${pct}%`,
+                            height: '100%',
+                            borderRadius: '999px',
+                            background: isMvp
+                              ? 'linear-gradient(90deg, #e6c278, #ffcf56)'
+                              : 'linear-gradient(90deg, #3fb89a, #6ce3c4)',
+                          }}
+                        />
+                      </div>
                     </div>
                   </div>
                 );

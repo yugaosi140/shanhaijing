@@ -128,7 +128,7 @@ export const BeastCard: React.FC<BeastCardProps> = ({
       onClick={onClick}
       data-testid={testId}
     >
-      <div className={`beast-card-media evo-aura-${beast.evolution}`}>
+      <div className={`beast-card-media evo-aura-${beast.evolution} evo-stage-${beast.evolution}`}>
         {imgSrc ? (
           <img
             src={imgSrc}

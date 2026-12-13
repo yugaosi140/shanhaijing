@@ -1,5 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { getArtifactArtUrl, getBeastArtUrl } from '../assets/artManifest';
+import {
+  getFactionEmblemUrl,
+  getRuneSetArtUrl,
+  getStanceArtUrl,
+} from '../assets/brandArtPack';
 import { guofengAudio } from '../audio';
 import { renderBeastPortraitDataUrl } from '../canvas';
 import {
@@ -7,10 +12,13 @@ import {
   ARTIFACT_MAP,
   BEAST_MAP,
   BONDS,
+  CHAPTER_STAGES,
   COMBO_ULTS,
+  RUNE_SET_MAP,
   STANCES,
   STANCE_MAP,
 } from '../data';
+import { RECOMMENDED_LINEUPS } from '../data/metaGuide';
 import {
   computeBeastStats,
   computeTeamPower,
@@ -19,6 +27,11 @@ import {
   getBeastEquippedRunes,
 } from '../engine';
 import { useGameStore } from '../state/gameStore';
+import { getFormationSynergyReport } from '../state/selectors';
+import {
+  recommendCounterFormation,
+  type CounterFormationRecommendation,
+} from '../strategy';
 import type { ArtifactDef, BeastSkin, OwnedBeast } from '../types/game';
 import {
   BeastCard,
@@ -30,14 +43,15 @@ import type { ScreenProps } from './HomeHub';
 import {
   ArtifactIcon,
   CheckSealIcon,
+  CloseSealIcon,
   DevourCauldronIcon,
-  FactionCrestIcon,
   PlusSealIcon,
   PowerEmblemIcon,
   ShieldAuraIcon,
   SparkSealIcon,
   StanceIcon,
   TrashSealIcon,
+  TrophyCupIcon,
   UpgradeArrowIcon,
 } from './icons';
 
@@ -56,12 +70,21 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
     state,
     setFormationSlot,
     autoBestFormation,
+    applyFormationPreset,
     equipArtifact,
     upgradeArtifact,
     forgeArtifact,
     setFormationStance,
   } = useGameStore();
   const [activeSlot, setActiveSlot] = useState<number>(0);
+  const [showLineupModal, setShowLineupModal] = useState(false);
+  const [advisorBrief, setAdvisorBrief] =
+    useState<CounterFormationRecommendation | null>(null);
+
+  const synergyReport = useMemo(
+    () => getFormationSynergyReport(state),
+    [state]
+  );
 
   const beastByUid = useMemo(
     () => new Map(state.beasts.map((b) => [b.uid, b])),
@@ -157,6 +180,7 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
       return;
     }
     const def = ARTIFACT_MAP[res.artifactId];
+    (guofengAudio as { playArtifactCast?: () => void }).playArtifactCast?.();
     if (res.isNew) {
       guofengAudio.playEvolution();
       onNotify?.(`天工铸器出世！获得太古法宝「${def?.name ?? res.artifactId}」！`);
@@ -173,7 +197,8 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
       onNotify?.('灵石或太古灵萃不足，无法温养法宝');
       return;
     }
-    guofengAudio.playReward();
+    (guofengAudio as { playArtifactCast?: () => void }).playArtifactCast?.() ??
+      guofengAudio.playReward();
     const def = ARTIFACT_MAP[artifactId];
     onNotify?.(`「${def?.name ?? '太古法宝'}」温养升阶！`);
   };
@@ -208,6 +233,42 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
     autoBestFormation();
     guofengAudio.playReward();
     onNotify?.('已按战力与前/后排定位一键最强布阵！');
+  };
+
+  const handleCounterFormation = () => {
+    guofengAudio.playClick();
+    const targetStage =
+      CHAPTER_STAGES[
+        Math.min(state.currentStageIndex, Math.max(0, CHAPTER_STAGES.length - 1))
+      ] ?? CHAPTER_STAGES[0];
+    const levelMap: Record<string, number> = {};
+    for (const art of state.artifacts) {
+      levelMap[art.artifactId] = art.level;
+    }
+    const rec = recommendCounterFormation(state.beasts, targetStage, {
+      codexCount: state.codexUnlocked.length,
+      ownedArtifactIds: state.artifacts.map((a) => a.artifactId),
+      equippedArtifactLevelMap: levelMap,
+      runeData: { runes: state.runes, equippedRunes: state.equippedRunes },
+      sectTech: state.sectTech,
+    });
+    const ok = applyFormationPreset(
+      rec.formationUids,
+      rec.recommendedStanceId,
+      rec.recommendedArtifactId
+    );
+    if (ok) {
+      setAdvisorBrief(rec);
+      (guofengAudio as { playArtifactCast?: () => void }).playArtifactCast?.() ??
+        guofengAudio.playReward();
+      onNotify?.(
+        `山海智囊已针对「${targetStage.name}」布阵（预计胜率 ${Math.round(
+          rec.estimatedWinRate * 100
+        )}%）`
+      );
+    } else {
+      onNotify?.('暂无可出战异兽，请先孵化异兽');
+    }
   };
 
   const handleAssignBeast = (uid: string) => {
@@ -355,16 +416,75 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
             </div>
           </div>
 
-          <button
-            type="button"
-            className="gf-btn gf-btn-gold"
-            data-testid="btn-auto-formation"
-            onClick={handleAutoBest}
-          >
-            <SparkSealIcon size={14} />
-            一键最强布阵
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 5, flexShrink: 1 }}>
+            <button
+              type="button"
+              className="gf-btn gf-btn-sm gf-btn-ghost"
+              data-testid="btn-open-lineup-guide"
+              onClick={() => {
+                guofengAudio.playClick();
+                setShowLineupModal(true);
+              }}
+            >
+              <TrophyCupIcon size={12} />
+              流派
+            </button>
+            <button
+              type="button"
+              className="gf-btn gf-btn-sm gf-btn-jade"
+              data-testid="btn-counter-formation"
+              onClick={handleCounterFormation}
+            >
+              <ShieldAuraIcon size={12} />
+              智囊克制
+            </button>
+            <button
+              type="button"
+              className="gf-btn gf-btn-sm gf-btn-gold"
+              data-testid="btn-auto-formation"
+              onClick={handleAutoBest}
+            >
+              <SparkSealIcon size={13} />
+              最强布阵
+            </button>
+          </div>
         </div>
+
+        {advisorBrief && (
+          <div
+            data-testid="advisor-brief-banner"
+            style={{
+              marginBottom: 8,
+              padding: '7px 9px',
+              borderRadius: 9,
+              background: 'rgba(63, 184, 154, 0.1)',
+              border: '1px solid rgba(63, 184, 154, 0.35)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 3,
+              fontSize: 11,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+              <strong style={{ color: 'var(--ink-jade-bright)' }}>
+                山海智囊推演 · 预计胜率 {Math.round(advisorBrief.estimatedWinRate * 100)}%（约 {advisorBrief.avgRounds} 回合）
+              </strong>
+              <button
+                type="button"
+                className="gf-btn gf-btn-sm gf-btn-ghost"
+                style={{ padding: '1px 6px', fontSize: 10 }}
+                onClick={() => setAdvisorBrief(null)}
+              >
+                收起
+              </button>
+            </div>
+            {advisorBrief.reasons.slice(0, 2).map((reason, idx) => (
+              <div key={idx} className="gf-muted" style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
+                • {reason}
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* 5-Slot Formation Arena */}
         <div className="formation-arena" style={{ position: 'relative' }}>
@@ -459,10 +579,22 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
                         : 'var(--text-primary)',
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 5,
+                      gap: 6,
                     }}
                   >
-                    <StanceIcon stanceId={stance.id} size={18} active={isSelected} />
+                    <img
+                      src={getStanceArtUrl(stance.id)}
+                      alt={stance.name}
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: '50%',
+                        objectFit: 'cover',
+                        border: isSelected
+                          ? '1px solid var(--ink-gold-bright)'
+                          : '1px solid rgba(230,194,120,0.35)',
+                      }}
+                    />
                     {stance.name}
                   </span>
                   {isSelected && (
@@ -700,6 +832,36 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
           </h3>
         </div>
 
+        {synergyReport.nearActivationCombos.length > 0 && (
+          <div
+            data-testid="near-combo-hints"
+            style={{
+              marginBottom: 7,
+              padding: '6px 8px',
+              borderRadius: 8,
+              background: 'rgba(242, 169, 59, 0.1)',
+              border: '1px solid rgba(242, 169, 59, 0.35)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 3,
+              fontSize: 11,
+            }}
+          >
+            {synergyReport.nearActivationCombos.slice(0, 2).map((hint) => {
+              const missingName = hint.missingTemplateIds
+                .map((id) => BEAST_MAP[id]?.name ?? id)
+                .join(' / ');
+              return (
+                <div key={hint.combo.id} style={{ color: '#ffe19c' }}>
+                  <SparkSealIcon size={11} /> 差 1 兽激活合击「{hint.combo.name}」：需上阵{' '}
+                  <strong>{missingName}</strong>
+                  {hint.ownedCandidateUids.length > 0 ? '（已拥有，可点下方上阵）' : ''}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         <div className="screen-stack" style={{ gap: 6 }}>
           {[...COMBO_ULTS]
             .sort((a, b) => {
@@ -827,6 +989,39 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
           </h3>
         </div>
 
+        {synergyReport.nearActivationBonds.length > 0 && (
+          <div
+            data-testid="near-bond-hints"
+            style={{
+              marginBottom: 7,
+              padding: '6px 8px',
+              borderRadius: 8,
+              background: 'rgba(63, 184, 154, 0.1)',
+              border: '1px solid rgba(63, 184, 154, 0.36)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 3,
+              fontSize: 11,
+            }}
+          >
+            {synergyReport.nearActivationBonds.slice(0, 2).map((hint) => {
+              const targetDesc =
+                hint.kind === 'faction' && hint.missingFaction
+                  ? `1 名${FACTION_LABELS[hint.missingFaction]}异兽`
+                  : hint.missingTemplateIds
+                      .map((id) => BEAST_MAP[id]?.name ?? id)
+                      .join(' / ');
+              return (
+                <div key={hint.bond.id} style={{ color: 'var(--ink-jade-bright)' }}>
+                  <CheckSealIcon size={11} /> 差 1 兽即可激活「{hint.bond.name}」：需{' '}
+                  <strong>{targetDesc}</strong>
+                  {hint.ownedCandidateUids.length > 0 ? '（背包已有可上阵）' : ''}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         <div className="screen-stack" style={{ gap: 6 }}>
           {BONDS.map((bond) => {
             const isActive = activeBondIdSet.has(bond.id);
@@ -902,18 +1097,38 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
             gap: 4,
           }}
         >
-          <FactionCrestIcon faction="sihai" size={12} />
+          <img
+            src={getFactionEmblemUrl('sihai')}
+            alt="四海"
+            style={{ width: 15, height: 15, borderRadius: '50%', objectFit: 'cover' }}
+          />
           <strong style={{ color: '#6ce3c4' }}>四海</strong> 克
-          <FactionCrestIcon faction="bahuang" size={12} />
+          <img
+            src={getFactionEmblemUrl('bahuang')}
+            alt="八荒"
+            style={{ width: 15, height: 15, borderRadius: '50%', objectFit: 'cover' }}
+          />
           <strong style={{ color: '#ff8a7a' }}>八荒</strong> →
-          <FactionCrestIcon faction="jiuzhou" size={12} />
+          <img
+            src={getFactionEmblemUrl('jiuzhou')}
+            alt="九州"
+            style={{ width: 15, height: 15, borderRadius: '50%', objectFit: 'cover' }}
+          />
           <strong style={{ color: '#ffcb6b' }}>九州</strong> →
-          <FactionCrestIcon faction="taigu" size={12} />
+          <img
+            src={getFactionEmblemUrl('taigu')}
+            alt="太古"
+            style={{ width: 15, height: 15, borderRadius: '50%', objectFit: 'cover' }}
+          />
           <strong style={{ color: '#d09bff' }}>太古</strong> →
           <strong style={{ color: '#6ce3c4' }}>四海</strong>（克制增伤{' '}
           <strong style={{ color: 'var(--ink-gold-bright)' }}>+20%</strong>
           ）；
-          <FactionCrestIcon faction="hundun" size={12} />
+          <img
+            src={getFactionEmblemUrl('hundun')}
+            alt="混沌"
+            style={{ width: 15, height: 15, borderRadius: '50%', objectFit: 'cover' }}
+          />
           <strong style={{ color: '#f2a93b' }}>混沌</strong> 独立太虚，无克亦不被克。
         </div>
       </section>
@@ -945,6 +1160,226 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
           ))}
         </div>
       </section>
+
+      {/* 国家队流派推荐弹窗 */}
+      {showLineupModal && (
+        <div
+          className="gf-modal-backdrop"
+          data-testid="lineup-guide-modal"
+          onClick={() => setShowLineupModal(false)}
+        >
+          <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="gf-panel-header" style={{ marginBottom: 0 }}>
+              <h3 className="gf-section-title" style={{ fontSize: 16 }}>
+                <TrophyCupIcon size={15} />
+                太古国家队流派推荐
+              </h3>
+              <button
+                type="button"
+                className="gf-btn gf-btn-sm gf-btn-ghost"
+                data-testid="btn-close-lineup-guide"
+                onClick={() => setShowLineupModal(false)}
+                aria-label="关闭流派推荐"
+              >
+                <CloseSealIcon size={14} />
+              </button>
+            </div>
+            <div className="gf-muted">
+              六大经典山海配阵参考，兼顾前期开荒与终章极限羁绊：
+            </div>
+
+            <div className="screen-stack" style={{ gap: 8 }}>
+              {RECOMMENDED_LINEUPS.map((lineup) => {
+                const tierLabel =
+                  lineup.tier === 'starter'
+                    ? '前期开荒'
+                    : lineup.tier === 'mid'
+                      ? '中期进阶'
+                      : '终极体系';
+                const tierColor =
+                  lineup.tier === 'starter'
+                    ? '#6ce3c4'
+                    : lineup.tier === 'mid'
+                      ? '#d09bff'
+                      : '#ffcb6b';
+                const stance = STANCE_MAP[lineup.stanceId];
+                const artifact = ARTIFACT_MAP[lineup.artifactId];
+                const runeSet = RUNE_SET_MAP[lineup.primaryRuneSet];
+
+                return (
+                  <div
+                    key={lineup.id}
+                    className="stage-card"
+                    style={{ gap: 6 }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontFamily: 'var(--font-serif)',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          color: 'var(--ink-gold-bright)',
+                        }}
+                      >
+                        {lineup.name}
+                      </span>
+                      <span
+                        className="gf-badge"
+                        style={{
+                          background: 'rgba(14,11,9,0.85)',
+                          border: `1px solid ${tierColor}66`,
+                          color: tierColor,
+                          flexShrink: 0,
+                        }}
+                      >
+                        {tierLabel}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                      {lineup.beastIds.map((id, idx) => {
+                        const tpl = BEAST_MAP[id];
+                        const aiUrl = tpl ? getBeastArtUrl(tpl.id) : null;
+                        const imgUrl = tpl
+                          ? aiUrl ?? renderBeastPortraitDataUrl(tpl, 1, 72)
+                          : '';
+                        return (
+                          <div
+                            key={`${lineup.id}-${id}-${idx}`}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              padding: '2px 6px 2px 2px',
+                              borderRadius: 6,
+                              background: 'rgba(12,9,8,0.88)',
+                              border: '1px solid rgba(230,194,120,0.25)',
+                              fontSize: 10,
+                            }}
+                          >
+                            {imgUrl && (
+                              <img
+                                src={imgUrl}
+                                alt={tpl?.name ?? id}
+                                style={{
+                                  width: 20,
+                                  height: 20,
+                                  borderRadius: 4,
+                                  objectFit: aiUrl ? 'cover' : 'contain',
+                                }}
+                              />
+                            )}
+                            <span>{tpl?.name ?? id}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="gf-pill-row">
+                      {stance && (
+                        <span
+                          className="gf-badge"
+                          style={{ background: 'rgba(230,194,120,0.12)', color: 'var(--ink-gold)' }}
+                        >
+                          <img
+                            src={getStanceArtUrl(lineup.stanceId)}
+                            alt={stance.name}
+                            style={{ width: 12, height: 12, borderRadius: '50%', objectFit: 'cover' }}
+                          />
+                          {stance.name}
+                        </span>
+                      )}
+                      {artifact && (
+                        <span
+                          className="gf-badge"
+                          style={{ background: 'rgba(242,169,59,0.12)', color: '#ffe19c' }}
+                        >
+                          {artifact.name}
+                        </span>
+                      )}
+                      {runeSet && (
+                        <span
+                          className="gf-badge"
+                          style={{ background: 'rgba(63,184,154,0.12)', color: 'var(--ink-jade-bright)' }}
+                        >
+                          <img
+                            src={getRuneSetArtUrl(lineup.primaryRuneSet)}
+                            alt={runeSet.name}
+                            style={{ width: 12, height: 12, borderRadius: '50%', objectFit: 'cover' }}
+                          />
+                          {runeSet.name}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="gf-muted" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                      {lineup.highlights}
+                    </div>
+                    <div className="gf-muted" style={{ fontSize: 10 }}>
+                      克制与变阵：{lineup.counterTips}
+                    </div>
+                    {(() => {
+                      const codexCount = state.codexUnlocked.length;
+                      const bestByTemplate = new Map<string, OwnedBeast>();
+                      for (const b of state.beasts) {
+                        const prev = bestByTemplate.get(b.templateId);
+                        if (
+                          !prev ||
+                          computeBeastStats(b, codexCount).power >
+                            computeBeastStats(prev, codexCount).power
+                        ) {
+                          bestByTemplate.set(b.templateId, b);
+                        }
+                      }
+                      const matchedUids = lineup.beastIds.map(
+                        (tid) => bestByTemplate.get(tid)?.uid ?? null
+                      );
+                      const ownedCount = matchedUids.filter(Boolean).length;
+                      const canApplyAll = ownedCount === 5;
+                      return (
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 2 }}>
+                          <button
+                            type="button"
+                            className={`gf-btn gf-btn-sm ${
+                              canApplyAll ? 'gf-btn-gold' : 'gf-btn-ghost'
+                            }`}
+                            disabled={!canApplyAll}
+                            data-testid={`btn-apply-lineup-${lineup.id}`}
+                            onClick={() => {
+                              const ok = applyFormationPreset(
+                                matchedUids,
+                                lineup.stanceId,
+                                lineup.artifactId
+                              );
+                              if (ok) {
+                                (
+                                  guofengAudio as { playArtifactCast?: () => void }
+                                ).playArtifactCast?.() ?? guofengAudio.playReward();
+                                setShowLineupModal(false);
+                                onNotify?.(`已套用「${lineup.name}」并同步推荐阵法与法宝！`);
+                              }
+                            }}
+                          >
+                            <SparkSealIcon size={11} />
+                            {canApplyAll ? '一键套用此流派' : `已收集 ${ownedCount}/5 异兽`}
+                          </button>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

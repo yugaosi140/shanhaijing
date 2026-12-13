@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { getBeastArtUrl } from '../assets/artManifest';
+import { getArtifactArtUrl, getBeastArtUrl } from '../assets/artManifest';
+import { getRuneSetArtUrl } from '../assets/brandArtPack';
 import { guofengAudio } from '../audio';
 import { renderBeastPortraitDataUrl } from '../canvas';
 import {
+  ARTIFACT_MAP,
   BEAST_MAP,
   RUNE_SET_MAP,
   RUNE_SLOT_META,
   SKILL_MAP,
 } from '../data';
+import { BEAST_BUILD_GUIDES } from '../data/metaGuide';
 import {
   calculateDevourResult,
   calculateRebirthRefund,
@@ -20,6 +23,7 @@ import {
   getStoneCostForLevel,
 } from '../engine';
 import { useGameStore } from '../state/gameStore';
+import { getBeastUpgradeStatus } from '../state/selectors';
 import type {
   BeastSkin,
   BeastTemplate,
@@ -48,7 +52,6 @@ import {
   PowerEmblemIcon,
   RebirthLotusIcon,
   RoleEmblemIcon,
-  RuneSetIcon,
   RuneSlotIcon,
   SkinMirrorIcon,
   SparkSealIcon,
@@ -287,6 +290,11 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
     );
   }, [selectedBeast, state.codexUnlocked.length, selectedEquippedRunes, state.sectTech]);
 
+  const upgradeStatus = useMemo(
+    () => (selectedBeast ? getBeastUpgradeStatus(state, selectedBeast.uid) : null),
+    [state, selectedBeast]
+  );
+
   const selectedAiArtUrl = useMemo(
     () => (selectedTemplate ? getBeastArtUrl(selectedTemplate.id) : null),
     [selectedTemplate]
@@ -347,7 +355,8 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
       );
       return;
     }
-    guofengAudio.playEvolution();
+    (guofengAudio as { playStarUp?: () => void }).playStarUp?.() ??
+      guofengAudio.playEvolution();
     onNotify?.(`${selectedTemplate?.name ?? '异兽'} 升至 ${selectedBeast.stars + 1} 星！`);
   };
 
@@ -422,7 +431,8 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
       onNotify?.('1级异兽无需重生');
       return;
     }
-    guofengAudio.playReward();
+    (guofengAudio as { playRebirth?: () => void }).playRebirth?.() ??
+      guofengAudio.playReward();
     onNotify?.(
       `100% 重生返还：灵石+${refund.spiritStones} · 修为丹+${refund.beastExp}`
     );
@@ -475,7 +485,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
         <section className="gf-panel" data-testid="beast-inspector">
           <div className="inspector-hero">
             <div
-              className={`inspector-portrait-box skin-${selectedBeast.skin ?? 'classic'} evo-${selectedBeast.evolution}`}
+              className={`inspector-portrait-box skin-${selectedBeast.skin ?? 'classic'} evo-stage-${selectedBeast.evolution}`}
               style={{
                 ...getEvoPedestalStyle(selectedBeast.evolution),
                 position: 'relative',
@@ -632,11 +642,28 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
             <button
               type="button"
               className="gf-btn gf-btn-gold"
+              style={{ position: 'relative' }}
               data-testid="btn-level-up"
               onClick={() => handleLevelUp(1)}
             >
               <UpgradeArrowIcon size={14} />
               升级 ({stoneNeed}石/{expNeed}丹)
+              {upgradeStatus?.canLevelUp && (
+                <span
+                  className="btn-red-dot"
+                  aria-label="可升级"
+                  style={{
+                    position: 'absolute',
+                    top: 4,
+                    right: 4,
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    background: '#ff4d42',
+                    boxShadow: '0 0 6px #ff4d42',
+                  }}
+                />
+              )}
             </button>
 
             <button
@@ -652,6 +679,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
             <button
               type="button"
               className="gf-btn gf-btn-violet"
+              style={{ position: 'relative' }}
               data-testid="btn-star-up"
               disabled={selectedBeast.stars >= 10}
               onClick={handleStarUp}
@@ -664,11 +692,28 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                       ? `+${starCost.sameTemplateNeeded}同名`
                       : ''
                   })`}
+              {upgradeStatus?.canStarUp && (
+                <span
+                  className="btn-red-dot"
+                  aria-label="可升星"
+                  style={{
+                    position: 'absolute',
+                    top: 4,
+                    right: 4,
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    background: '#ff4d42',
+                    boxShadow: '0 0 6px #ff4d42',
+                  }}
+                />
+              )}
             </button>
 
             <button
               type="button"
               className={`gf-btn ${devourMode ? 'gf-btn-crimson' : 'gf-btn-jade'}`}
+              style={{ position: 'relative' }}
               data-testid="btn-toggle-devour"
               onClick={() => {
                 guofengAudio.playClick();
@@ -678,6 +723,22 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
             >
               <DevourCauldronIcon size={14} />
               {devourMode ? '退出炼妖壶' : '炼妖壶吞噬进化'}
+              {upgradeStatus?.canDevourEvolve && !devourMode && (
+                <span
+                  className="btn-red-dot"
+                  aria-label="可吞噬进化"
+                  style={{
+                    position: 'absolute',
+                    top: 4,
+                    right: 4,
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    background: '#ff4d42',
+                    boxShadow: '0 0 6px #ff4d42',
+                  }}
+                />
+              )}
             </button>
           </div>
 
@@ -904,7 +965,11 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                           : 'var(--text-muted)',
                     }}
                   >
-                    <RuneSetIcon setId={setDef.id} size={13} />
+                    <img
+                      src={getRuneSetArtUrl(setDef.id)}
+                      alt={setDef.name}
+                      style={{ width: 14, height: 14, borderRadius: '50%', objectFit: 'cover' }}
+                    />
                     {setDef.name} ({count}/4)
                     {has4pc ? ' · 2+4件激活' : has2pc ? ' · 2件激活' : ''}
                   </span>
@@ -956,7 +1021,17 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                         }}
                       >
                         {eqRune ? (
-                          <RuneSetIcon setId={eqRune.setId} size={14} />
+                          <img
+                            src={getRuneSetArtUrl(eqRune.setId)}
+                            alt={setDef?.name ?? eqRune.setId}
+                            style={{
+                              width: 16,
+                              height: 16,
+                              borderRadius: '50%',
+                              objectFit: 'cover',
+                              border: `1px solid ${setDef?.color ?? '#e6c278'}`,
+                            }}
+                          />
                         ) : (
                           <RuneSlotIcon slot={slot} size={14} />
                         )}
@@ -1077,7 +1152,16 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                                     gap: 4,
                                   }}
                                 >
-                                  <RuneSetIcon setId={r.setId} size={13} />
+                                  <img
+                                    src={getRuneSetArtUrl(r.setId)}
+                                    alt={setDef?.name ?? r.setId}
+                                    style={{
+                                      width: 15,
+                                      height: 15,
+                                      borderRadius: '50%',
+                                      objectFit: 'cover',
+                                    }}
+                                  />
                                   {setDef?.name} Lv.{r.level}
                                 </span>
                                 {ownerName && (
@@ -1157,6 +1241,73 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
               ) : null
             )}
           </div>
+
+          {(() => {
+            const buildGuide = BEAST_BUILD_GUIDES[selectedTemplate.id];
+            if (!buildGuide) return null;
+            const recRuneSet = RUNE_SET_MAP[buildGuide.recommendedRuneSet];
+            const recArtifact = ARTIFACT_MAP[buildGuide.recommendedArtifactId];
+            const recArtUrl = recArtifact ? getArtifactArtUrl(recArtifact.id) : null;
+            const partnerNames = buildGuide.keyPartners
+              .map((pid) => BEAST_MAP[pid]?.name ?? pid)
+              .join('、');
+            return (
+              <div
+                data-testid="beast-build-guide"
+                style={{
+                  marginTop: 8,
+                  padding: '8px 10px',
+                  borderRadius: 10,
+                  background: 'rgba(18, 14, 11, 0.9)',
+                  border: '1px solid rgba(230, 194, 120, 0.26)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 5,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-gold-bright)' }}>
+                    太古养成秘策 · 推荐{buildGuide.preferredRow === 'front' ? '前排承伤' : '后排输出/辅助'}
+                  </span>
+                  {upgradeStatus && (
+                    <span style={{ fontSize: 10, color: '#6ce3c4' }}>
+                      可连升 {upgradeStatus.maxAffordableLevels} 级
+                    </span>
+                  )}
+                </div>
+                <div className="gf-pill-row">
+                  {recRuneSet && (
+                    <span className="gf-badge" style={{ background: 'rgba(63,184,154,0.14)', color: 'var(--ink-jade-bright)' }}>
+                      <img
+                        src={getRuneSetArtUrl(buildGuide.recommendedRuneSet)}
+                        alt={recRuneSet.name}
+                        style={{ width: 13, height: 13, borderRadius: '50%', objectFit: 'cover' }}
+                      />
+                      符印：{recRuneSet.name}
+                    </span>
+                  )}
+                  {recArtifact && (
+                    <span className="gf-badge" style={{ background: 'rgba(242,169,59,0.14)', color: '#ffe19c' }}>
+                      {recArtUrl && (
+                        <img
+                          src={recArtUrl}
+                          alt={recArtifact.name}
+                          style={{ width: 13, height: 13, borderRadius: 3, objectFit: 'cover' }}
+                        />
+                      )}
+                      法宝：{recArtifact.name}
+                    </span>
+                  )}
+                </div>
+                <div className="gf-muted" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                  {buildGuide.roleSummary}
+                </div>
+                <div className="gf-muted" style={{ fontSize: 10 }}>
+                  黄金搭档：{partnerNames}
+                </div>
+              </div>
+            );
+          })()}
         </section>
       )}
 
@@ -1315,6 +1466,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
               </h3>
 
               <div
+                className={`evo-stage-${evoCeremony.toStage}`}
                 style={{
                   width: 122,
                   height: 122,

@@ -106,27 +106,46 @@ button:disabled {
     drop-shadow(0 0 6px rgba(201, 64, 56, 0.38));
 }
 
-/* 0-3 阶进化灵环 */
-.evo-aura-0 {
-  box-shadow: inset 0 0 12px rgba(230, 194, 120, 0.12);
+/* 0-3 阶进化灵环与共享品阶光框 */
+.evo-aura-0,
+.evo-stage-0 {
+  border-color: rgba(181, 158, 120, 0.48);
+  box-shadow: inset 0 0 12px rgba(181, 158, 120, 0.14);
 }
 
-.evo-aura-1 {
+.evo-aura-1,
+.evo-stage-1 {
+  border-color: rgba(108, 227, 196, 0.68);
   box-shadow:
-    inset 0 0 16px rgba(108, 227, 196, 0.22),
-    0 0 12px rgba(108, 227, 196, 0.18);
+    inset 0 0 16px rgba(108, 227, 196, 0.24),
+    0 0 12px rgba(63, 184, 154, 0.24);
 }
 
-.evo-aura-2 {
+.evo-aura-2,
+.evo-stage-2 {
+  border-color: rgba(208, 155, 255, 0.76);
   box-shadow:
-    inset 0 0 18px rgba(242, 169, 59, 0.3),
-    0 0 16px rgba(242, 169, 59, 0.28);
+    inset 0 0 18px rgba(242, 169, 59, 0.28),
+    0 0 16px rgba(185, 117, 245, 0.32);
 }
 
-.evo-aura-3 {
+.evo-aura-3,
+.evo-stage-3 {
+  border-color: rgba(255, 225, 156, 0.92);
   box-shadow:
     inset 0 0 22px rgba(255, 225, 156, 0.42),
-    0 0 22px rgba(242, 82, 68, 0.35);
+    0 0 22px rgba(242, 82, 68, 0.4);
+}
+
+@keyframes redDotBreathe {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(239, 92, 82, 0.65);
+  }
+  50% {
+    transform: scale(1.16);
+    box-shadow: 0 0 0 4px rgba(239, 92, 82, 0);
+  }
 }
 
 @keyframes shanhaiPulse {

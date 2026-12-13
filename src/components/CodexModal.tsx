@@ -1,8 +1,18 @@
 import React, { useMemo, useState } from 'react';
-import { getBeastArtUrl } from '../assets/artManifest';
+import { getArtifactArtUrl, getBeastArtUrl } from '../assets/artManifest';
+import { getRuneSetArtUrl } from '../assets/brandArtPack';
 import { guofengAudio } from '../audio';
 import { renderBeastPortraitDataUrl } from '../canvas';
-import { BEASTS, BEAST_MAP, COMBO_ULTS, QUESTS, ROLE_META } from '../data';
+import {
+  ARTIFACT_MAP,
+  BEASTS,
+  BEAST_MAP,
+  COMBO_ULTS,
+  QUESTS,
+  ROLE_META,
+  RUNE_SET_MAP,
+} from '../data';
+import { BEAST_BUILD_GUIDES } from '../data/metaGuide';
 import { useGameStore } from '../state/gameStore';
 import type {
   BeastTemplate,
@@ -613,6 +623,7 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                   </div>
 
                   <div
+                    className={`evo-stage-${previewStage}`}
                     style={{
                       width: 126,
                       height: 126,
@@ -713,6 +724,98 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
               </p>
             </div>
 
+            {(() => {
+              const guide = BEAST_BUILD_GUIDES[inspectBeast.id];
+              if (!guide) return null;
+              const runeSet = RUNE_SET_MAP[guide.recommendedRuneSet];
+              const artifact = ARTIFACT_MAP[guide.recommendedArtifactId];
+              const runeArtUrl = getRuneSetArtUrl(guide.recommendedRuneSet);
+              const artifactArtUrl = getArtifactArtUrl(guide.recommendedArtifactId);
+              const partnerNames = guide.keyPartners
+                .map((id) => BEAST_MAP[id]?.name ?? id)
+                .join(' · ');
+
+              return (
+                <div
+                  data-testid="codex-build-guide"
+                  style={{
+                    borderRadius: 10,
+                    border: '1px solid rgba(230, 194, 120, 0.34)',
+                    background:
+                      'linear-gradient(140deg, rgba(30, 23, 18, 0.92), rgba(13, 10, 9, 0.96))',
+                    padding: '8px 10px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 5,
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: 'var(--ink-gold-bright)',
+                    }}
+                  >
+                    太古养成指引
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11 }}>
+                    <span
+                      className="gf-badge"
+                      style={{
+                        background: 'rgba(63,184,154,0.16)',
+                        border: '1px solid rgba(63,184,154,0.42)',
+                        color: 'var(--ink-jade-bright)',
+                      }}
+                    >
+                      站位：{guide.preferredRow === 'front' ? '前排承伤位' : '后排核心位'}
+                    </span>
+                    {runeSet && (
+                      <span
+                        className="gf-badge"
+                        style={{
+                          background: 'rgba(230,194,120,0.14)',
+                          border: '1px solid rgba(230,194,120,0.38)',
+                          color: 'var(--ink-gold-bright)',
+                        }}
+                      >
+                        <img
+                          src={runeArtUrl}
+                          alt={runeSet.name}
+                          style={{ width: 13, height: 13, borderRadius: '50%', objectFit: 'cover' }}
+                        />
+                        符印：{runeSet.name}
+                      </span>
+                    )}
+                    {artifact && (
+                      <span
+                        className="gf-badge"
+                        style={{
+                          background: 'rgba(242,169,59,0.14)',
+                          border: '1px solid rgba(242,169,59,0.4)',
+                          color: '#ffe19c',
+                        }}
+                      >
+                        {artifactArtUrl && (
+                          <img
+                            src={artifactArtUrl}
+                            alt={artifact.name}
+                            style={{ width: 13, height: 13, borderRadius: '50%', objectFit: 'cover' }}
+                          />
+                        )}
+                        法宝：{artifact.name}
+                      </span>
+                    )}
+                  </div>
+                  <div className="gf-muted" style={{ fontSize: 11 }}>
+                    核心搭档：<strong style={{ color: 'var(--text-primary)' }}>{partnerNames}</strong>
+                  </div>
+                  <div className="gf-subtext" style={{ fontSize: 11, margin: 0 }}>
+                    {guide.roleSummary}
+                  </div>
+                </div>
+              );
+            })()}
+
             <div>
               <div
                 style={{
@@ -726,25 +829,58 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
               </div>
               <div className="evo-timeline">
                 {inspectBeast.evolutions.map((evo) => {
-                  const evoPortrait = renderBeastPortraitDataUrl(
-                    inspectBeast,
-                    evo.stage,
-                    96
-                  );
+                  const evoAiArt = getBeastArtUrl(inspectBeast.id);
+                  const evoPortrait =
+                    evoAiArt ??
+                    renderBeastPortraitDataUrl(inspectBeast, evo.stage, 96);
+                  const stageBorderColor =
+                    evo.stage === 3
+                      ? '#ff8a7a'
+                      : evo.stage === 2
+                        ? '#f2a93b'
+                        : evo.stage === 1
+                          ? '#6ce3c4'
+                          : 'rgba(230,194,120,0.28)';
                   return (
-                    <div key={evo.stage} className="evo-step-box">
-                      <img
-                        src={evoPortrait}
-                        alt={evo.name}
+                    <div
+                      key={evo.stage}
+                      className={`evo-step-box evo-stage-${evo.stage}`}
+                      style={{ borderColor: stageBorderColor }}
+                    >
+                      <div
                         style={{
                           width: 44,
                           height: 44,
-                          borderRadius: 6,
-                          background: 'rgba(10,8,7,0.85)',
-                          objectFit: 'contain',
+                          borderRadius: 8,
+                          border: `1.5px solid ${stageBorderColor}`,
+                          boxShadow:
+                            evo.stage >= 2
+                              ? `0 0 ${6 + evo.stage * 3}px ${stageBorderColor}55`
+                              : undefined,
+                          background: 'rgba(10,8,7,0.9)',
+                          overflow: 'hidden',
+                          display: 'grid',
+                          placeItems: 'center',
                           flexShrink: 0,
                         }}
-                      />
+                      >
+                        <img
+                          src={evoPortrait}
+                          alt={evo.name}
+                          style={{
+                            width: evoAiArt ? '100%' : 40,
+                            height: evoAiArt ? '100%' : 40,
+                            objectFit: evoAiArt ? 'cover' : 'contain',
+                            transform: evoAiArt
+                              ? `scale(${0.96 + evo.stage * 0.03})`
+                              : undefined,
+                            filter:
+                              evo.stage === 3
+                                ? 'brightness(1.08) drop-shadow(0 0 6px rgba(242,169,59,0.5))'
+                                : undefined,
+                          }}
+                        />
+                      </div>
                       <div style={{ minWidth: 0 }}>
                         <div
                           style={{
