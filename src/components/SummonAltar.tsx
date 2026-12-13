@@ -189,6 +189,7 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
           <div className="altar-ring-outer" />
           <div className="altar-ring-mid" />
           <div className="altar-ring-inner" />
+          {isRitualShaking && <div className="altar-light-pillar" />}
           {isRitualShaking && <div className="altar-hatch-burst" />}
           <div className={`altar-egg-orb ${isRitualShaking ? 'shaking' : ''}`}>
             {eggArtUrl ? (

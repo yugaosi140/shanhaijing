@@ -898,6 +898,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
   const [comboGauge, setComboGauge] = useState(() => (hasActiveCombos ? 40 : 0));
   const [finished, setFinished] = useState(false);
   const [showHighlights, setShowHighlights] = useState(false);
+  const [analyticsTab, setAnalyticsTab] = useState<'damage' | 'tank' | 'support'>('damage');
 
   const speedRef = useRef(speed);
   speedRef.current = speed;
@@ -924,8 +925,8 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
   const isBossBattle = useMemo(
     () =>
       Boolean(
-        (title && /凶兽|妖王|妖尊/.test(title)) ||
-          (modeLabel && /凶兽|妖王|妖尊/.test(modeLabel)) ||
+        (title && /凶兽|妖王|妖尊|首领|boss/i.test(title)) ||
+          (modeLabel && /凶兽|妖王|妖尊|首领|boss/i.test(modeLabel)) ||
           snapshot.initialEnemies.some((e) => e.rarity === 'SP'),
       ),
     [modeLabel, snapshot.initialEnemies, title],
@@ -938,11 +939,16 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
   );
 
   const allyAnalyticsRows = useMemo(() => {
-    const sorted = [...analytics.allies].sort((a, b) => b.mvpScore - a.mvpScore);
-    const maxContribution = Math.max(
-      1,
-      ...sorted.map((u) => u.damageDealt + u.healingDone + u.shieldGranted),
-    );
+    const getTabValue = (u: (typeof analytics.allies)[number]) => {
+      if (analyticsTab === 'tank') return u.damageTaken;
+      if (analyticsTab === 'support') return u.healingDone + u.shieldGranted;
+      return u.damageDealt;
+    };
+    const sorted = [...analytics.allies].sort((a, b) => {
+      const diff = getTabValue(b) - getTabValue(a);
+      return diff !== 0 ? diff : b.mvpScore - a.mvpScore;
+    });
+    const maxTabValue = Math.max(1, ...sorted.map(getTabValue));
     const survivingAllies = sorted.filter((u) => u.survived).length;
     const rows = sorted.map((u) => {
       const initial = snapshot.initialAllies.find((a) => a.uid === u.uid);
@@ -960,15 +966,16 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
           : '');
       return {
         ...u,
+        tabValue: getTabValue(u),
         avatarUrl,
       };
     });
     return {
       rows,
-      maxContribution,
+      maxTabValue,
       survivingAllies,
     };
-  }, [analytics.allies, snapshot.initialAllies]);
+  }, [analytics.allies, analyticsTab, snapshot.initialAllies]);
 
   const initUnits = useCallback(() => {
     preloadImage(getSceneArtUrl(snapshot.backdrop));
@@ -1336,6 +1343,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
     setFinished(false);
     finishedRef.current = false;
     setShowHighlights(false);
+    setAnalyticsTab('damage');
     setPaused(false);
     pausedRef.current = false;
     setCurrentRound(1);
@@ -1930,7 +1938,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
               </div>
             </div>
 
-            {/* Unit Combat Contribution Breakdown with MVP, Damage/Heal/Shield Bars & Turning Point */}
+            {/* Unit Combat Contribution Breakdown with 3-Tab Analytics & Turning Point */}
             <div
               data-testid="battle-analytics-panel"
               style={{
@@ -1958,7 +1966,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
               >
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                   <SparkSealIcon size={13} color="#e6c278" />
-                  <span>战报输出 / 治疗 / 承盾对比</span>
+                  <span>战报多维统计</span>
                 </span>
                 <span
                   style={{
@@ -1971,52 +1979,107 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                     fontWeight: 600,
                   }}
                 >
-                  转折: 第{analytics.turningPointRound}回合
+                  转折第 {analytics.turningPointRound} 回合
                 </span>
               </div>
 
-              {(analytics.totalHealing > 0 || analytics.totalShields > 0 || analytics.totalCrits > 0) && (
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: '6px',
-                    fontSize: '10px',
-                    color: '#c9bba2',
-                  }}
-                >
-                  <span>暴击 {analytics.totalCrits}</span>
-                  <span>· 绝技 {analytics.totalUlts}</span>
-                  {analytics.totalHealing > 0 && (
-                    <span style={{ color: '#6ce3c4' }}>
-                      · 总治疗 {analytics.totalHealing.toLocaleString('zh-CN')}
-                    </span>
-                  )}
-                  {analytics.totalShields > 0 && (
-                    <span style={{ color: '#8ad4ff' }}>
-                      · 总护盾 {analytics.totalShields.toLocaleString('zh-CN')}
-                    </span>
-                  )}
-                </div>
-              )}
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '6px',
+                  fontSize: '10px',
+                  color: '#c9bba2',
+                }}
+              >
+                <span>暴击 {analytics.totalCrits}</span>
+                <span>· 奥义 {analytics.totalUlts}</span>
+                <span>· 合击 {analytics.comboTriggers}</span>
+                {analytics.totalHealing > 0 && (
+                  <span style={{ color: '#6ce3c4' }}>
+                    · 总疗 {analytics.totalHealing.toLocaleString('zh-CN')}
+                  </span>
+                )}
+                {analytics.totalShields > 0 && (
+                  <span style={{ color: '#8ad4ff' }}>
+                    · 总盾 {analytics.totalShields.toLocaleString('zh-CN')}
+                  </span>
+                )}
+              </div>
+
+              <div
+                className="analytics-tab-row"
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                  gap: '4px',
+                  padding: '3px',
+                  borderRadius: '8px',
+                  background: 'rgba(9, 7, 6, 0.85)',
+                  border: '1px solid rgba(230, 194, 120, 0.18)',
+                }}
+              >
+                {(
+                  [
+                    { id: 'damage', label: '输出' },
+                    { id: 'tank', label: '承伤' },
+                    { id: 'support', label: '疗盾' },
+                  ] as const
+                ).map((tab) => {
+                  const active = analyticsTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      data-testid={`btn-analytics-${tab.id}`}
+                      onClick={() => {
+                        try {
+                          guofengAudio.playClick();
+                        } catch {
+                          // Safe no-op
+                        }
+                        setAnalyticsTab(tab.id);
+                      }}
+                      style={{
+                        padding: '4px 6px',
+                        borderRadius: '6px',
+                        fontSize: '11px',
+                        fontWeight: active ? 700 : 600,
+                        color: active ? '#181109' : '#c9bba2',
+                        background: active
+                          ? 'linear-gradient(90deg, #c9882c, #ffe19c)'
+                          : 'transparent',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
 
               {allyAnalyticsRows.rows.slice(0, 5).map((row) => {
                 const isMvp = row.uid === analytics.mvpAllyUid && row.mvpScore > 0;
-                const totalContrib = row.damageDealt + row.healingDone + row.shieldGranted;
-                const dmgPct =
-                  totalContrib > 0
-                    ? Math.round((row.damageDealt / allyAnalyticsRows.maxContribution) * 100)
+                const pct =
+                  row.tabValue > 0
+                    ? Math.max(6, Math.round((row.tabValue / allyAnalyticsRows.maxTabValue) * 100))
                     : 0;
-                const healPct =
-                  totalContrib > 0
-                    ? Math.round((row.healingDone / allyAnalyticsRows.maxContribution) * 100)
-                    : 0;
-                const shieldPct =
-                  totalContrib > 0
-                    ? Math.round((row.shieldGranted / allyAnalyticsRows.maxContribution) * 100)
-                    : 0;
-                const ensuredMinPct =
-                  totalContrib > 0 && dmgPct + healPct + shieldPct < 6 ? 6 : 0;
+
+                const metricLabel =
+                  analyticsTab === 'tank'
+                    ? `承伤 ${row.damageTaken.toLocaleString('zh-CN')}`
+                    : analyticsTab === 'support'
+                      ? `疗 ${row.healingDone.toLocaleString('zh-CN')} · 盾 ${row.shieldGranted.toLocaleString('zh-CN')}`
+                      : `伤 ${row.damageDealt.toLocaleString('zh-CN')}`;
+
+                const barBackground =
+                  analyticsTab === 'tank'
+                    ? 'linear-gradient(90deg, #b8443a, #ff9966)'
+                    : analyticsTab === 'support'
+                      ? 'linear-gradient(90deg, #3fb89a, #8ad4ff)'
+                      : isMvp
+                        ? 'linear-gradient(90deg, #e6c278, #ffcf56)'
+                        : 'linear-gradient(90deg, #c9882c, #e6c278)';
 
                 return (
                   <div
@@ -2111,13 +2174,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          伤 {row.damageDealt.toLocaleString('zh-CN')}
-                          {row.healingDone > 0
-                            ? ` · 疗 ${row.healingDone.toLocaleString('zh-CN')}`
-                            : ''}
-                          {row.shieldGranted > 0
-                            ? ` · 盾 ${row.shieldGranted.toLocaleString('zh-CN')}`
-                            : ''}
+                          {metricLabel}
                         </span>
                       </div>
                       <div
@@ -2126,35 +2183,15 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                           borderRadius: '999px',
                           background: 'rgba(255, 255, 255, 0.08)',
                           overflow: 'hidden',
-                          display: 'flex',
                         }}
                       >
-                        {(dmgPct > 0 || ensuredMinPct > 0) && (
+                        {pct > 0 && (
                           <div
                             style={{
-                              width: `${Math.max(dmgPct, ensuredMinPct)}%`,
+                              width: `${pct}%`,
                               height: '100%',
-                              background: isMvp
-                                ? 'linear-gradient(90deg, #e6c278, #ffcf56)'
-                                : 'linear-gradient(90deg, #c9882c, #e6c278)',
-                            }}
-                          />
-                        )}
-                        {healPct > 0 && (
-                          <div
-                            style={{
-                              width: `${healPct}%`,
-                              height: '100%',
-                              background: 'linear-gradient(90deg, #3fb89a, #6ce3c4)',
-                            }}
-                          />
-                        )}
-                        {shieldPct > 0 && (
-                          <div
-                            style={{
-                              width: `${shieldPct}%`,
-                              height: '100%',
-                              background: 'linear-gradient(90deg, #4b8ec8, #8ad4ff)',
+                              borderRadius: '999px',
+                              background: barBackground,
                             }}
                           />
                         )}
@@ -2169,7 +2206,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                         }}
                       >
                         <span>
-                          承伤 {row.damageTaken.toLocaleString('zh-CN')} · 暴击 {row.critsLanded} · 击杀 {row.kills}
+                          暴击 {row.critsLanded} · 奥义 {row.ultCasts} · 击杀 {row.kills}
                         </span>
                         <span>{row.survived ? `余血 ${row.hpRemainingPct}%` : '已阵亡'}</span>
                       </div>

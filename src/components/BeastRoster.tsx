@@ -386,6 +386,39 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
     setFodderUids([]);
   };
 
+  const handleBatchDevourLow = () => {
+    if (!selectedBeast) return;
+    const prevStage = selectedBeast.evolution;
+    const tplSnapshot = selectedTemplate;
+    const res = batchDevourLowRarity(selectedBeast.uid, 'SR', 6);
+    if (!res) {
+      guofengAudio.playClick();
+      onNotify?.('暂无未锁定且未上阵的 ≤SR 阶闲置异兽');
+      return;
+    }
+    guofengAudio.playDevour();
+    if (res.evolved) {
+      guofengAudio.playEvolution();
+      if (tplSnapshot) {
+        setEvoCeremony({
+          template: tplSnapshot,
+          fromStage: prevStage,
+          toStage: res.newEvolution,
+          expGained: res.expGained,
+          bonusGainedPct: res.bonusGainedPct,
+        });
+      }
+      onNotify?.(
+        `一键吞低阶 ${res.consumedCount} 兽！${tplSnapshot?.name ?? '异兽'} 蜕变为「${EVO_STAGE_LABELS[res.newEvolution]}」形态！`
+      );
+    } else {
+      onNotify?.(
+        `一键吞低阶 ${res.consumedCount} 兽：修为+${res.expGained}，吞噬增幅+${res.bonusGainedPct}%`
+      );
+    }
+    setFodderUids([]);
+  };
+
   const handleLevelUp = (levels: number) => {
     if (!selectedBeast) return;
     const ok = levelUpBeast(selectedBeast.uid, levels);
@@ -992,28 +1025,38 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                 </div>
               )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 5 }}>
                 <button
                   type="button"
-                  className="gf-btn gf-btn-crimson"
+                  className="gf-btn gf-btn-sm gf-btn-crimson"
                   data-testid="btn-confirm-devour"
                   disabled={fodderBeasts.length === 0}
                   onClick={handleConfirmDevour}
                 >
-                  <DevourCauldronIcon size={15} />
-                  确认吞噬 ({fodderBeasts.length} 兽)
+                  <DevourCauldronIcon size={13} />
+                  确认 ({fodderBeasts.length})
                 </button>
                 <button
                   type="button"
-                  className={`gf-btn ${
+                  className={`gf-btn gf-btn-sm ${
                     availableRFodderCount > 0 ? 'gf-btn-gold' : 'gf-btn-ghost'
                   }`}
                   data-testid="btn-batch-devour-r"
                   disabled={availableRFodderCount === 0}
                   onClick={handleBatchDevourR}
                 >
-                  <SparkSealIcon size={14} />
-                  一键吞噬 R ({availableRFodderCount})
+                  <SparkSealIcon size={12} />
+                  一键吞 R ({availableRFodderCount})
+                </button>
+                <button
+                  type="button"
+                  className="gf-btn gf-btn-sm gf-btn-jade"
+                  data-testid="btn-batch-devour-low"
+                  disabled={eligibleFodder.filter((b) => !deployedSet.has(b.uid) && (BEAST_MAP[b.templateId]?.rarity === 'R' || BEAST_MAP[b.templateId]?.rarity === 'SR')).length === 0}
+                  onClick={handleBatchDevourLow}
+                >
+                  <DevourCauldronIcon size={12} />
+                  一键吞低阶
                 </button>
               </div>
             </div>
@@ -1129,11 +1172,11 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                     }
                     guofengAudio.playRuneSalvage();
                     onNotify?.(
-                      `熔炼 ${res.salvagedCount} 枚 ≤SR 符印：灵石+${res.spiritStones} · 灵萃+${res.artifactEssence}`
+                      `分解 ${res.salvagedCount} 枚 ≤SR 符印：灵石+${res.spiritStones} · 灵萃+${res.artifactEssence}`
                     );
                   }}
                 >
-                  熔炼闲置 ≤SR ({batchRec.salvageableSRRunesCount})
+                  分解低阶 ≤SR ({batchRec.salvageableSRRunesCount})
                 </button>
               </div>
             </div>
@@ -1224,6 +1267,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                           <img
                             src={slotArtUrl}
                             alt={slotMeta.label}
+                            className="rune-slot-art"
                             loading="lazy"
                             style={{
                               width: 22,
@@ -1711,29 +1755,54 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
               </h3>
 
               <div
-                className={`evo-stage-${evoCeremony.toStage}`}
                 style={{
-                  width: 122,
-                  height: 122,
-                  borderRadius: 14,
-                  border: '1.5px solid var(--ink-gold-bright)',
-                  background:
-                    'radial-gradient(circle at 50% 50%, rgba(242,169,59,0.28), rgba(12,9,8,0.94))',
-                  boxShadow: '0 0 28px rgba(242, 169, 59, 0.48)',
+                  position: 'relative',
+                  width: 144,
+                  height: 144,
                   display: 'grid',
                   placeItems: 'center',
-                  overflow: 'hidden',
                 }}
               >
-                <img
-                  src={upgradedPortrait}
-                  alt={afterEvo?.name ?? evoCeremony.template.name}
+                <div
+                  className="evo-starburst-halo"
+                  aria-hidden="true"
                   style={{
-                    width: evoAiArt ? '100%' : 108,
-                    height: evoAiArt ? '100%' : 108,
-                    objectFit: evoAiArt ? 'cover' : 'contain',
+                    position: 'absolute',
+                    inset: -6,
+                    borderRadius: '50%',
+                    background:
+                      'conic-gradient(from 0deg, rgba(255,224,140,0.45), transparent 22%, rgba(242,169,59,0.5) 45%, transparent 68%, rgba(255,224,140,0.42) 88%, transparent)',
+                    filter: 'blur(4px)',
+                    pointerEvents: 'none',
                   }}
                 />
+                <div
+                  className={`evo-stage-${evoCeremony.toStage}`}
+                  style={{
+                    position: 'relative',
+                    zIndex: 1,
+                    width: 122,
+                    height: 122,
+                    borderRadius: 14,
+                    border: '1.5px solid var(--ink-gold-bright)',
+                    background:
+                      'radial-gradient(circle at 50% 50%, rgba(242,169,59,0.28), rgba(12,9,8,0.94))',
+                    boxShadow: '0 0 28px rgba(242, 169, 59, 0.48)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <img
+                    src={upgradedPortrait}
+                    alt={afterEvo?.name ?? evoCeremony.template.name}
+                    style={{
+                      width: evoAiArt ? '100%' : 108,
+                      height: evoAiArt ? '100%' : 108,
+                      objectFit: evoAiArt ? 'cover' : 'contain',
+                    }}
+                  />
+                </div>
               </div>
 
               <div

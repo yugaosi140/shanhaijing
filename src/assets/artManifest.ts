@@ -119,3 +119,20 @@ export function getArtifactArtUrl(artifactId: string): string | null {
   const relPath = ARTIFACT_ART_ASSETS[artifactId];
   return relPath ? resolveAssetUrl(relPath) : null;
 }
+
+export {
+  RELIC_ART_ASSETS,
+  RUNE_SLOT_ART_ASSETS,
+  getRelicArtUrl,
+  getRuneSlotArtUrl,
+} from './extendedArtPack';
+
+export {
+  BRAND_ART_ASSETS,
+  FACTION_EMBLEM_ASSETS,
+  STANCE_ART_ASSETS,
+  RUNE_SET_ART_ASSETS,
+  getFactionEmblemUrl,
+  getStanceArtUrl,
+  getRuneSetArtUrl,
+} from './brandArtPack';

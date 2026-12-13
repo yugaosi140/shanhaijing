@@ -33,6 +33,7 @@ import {
 } from '../state/selectors';
 import {
   recommendCounterFormation,
+  simulateStageClearReadiness,
   type CounterFormationRecommendation,
 } from '../strategy';
 import type {
@@ -89,6 +90,9 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
   } = useGameStore();
   const [activeSlot, setActiveSlot] = useState<number>(0);
   const [showLineupModal, setShowLineupModal] = useState(false);
+  const [lineupModalTab, setLineupModalTab] = useState<'lineups' | 'advisor'>(
+    'lineups'
+  );
   const [advisorBrief, setAdvisorBrief] =
     useState<CounterFormationRecommendation | null>(null);
 
@@ -552,6 +556,7 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
 
           <div
             data-testid="formation-presets-bar"
+            className="preset-pill-bar"
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
@@ -1342,7 +1347,7 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
         </div>
       </section>
 
-      {/* 国家队流派推荐弹窗 */}
+      {/* 国家队流派推荐 & 智能参谋弹窗 */}
       {showLineupModal && (
         <div
           className="gf-modal-backdrop"
@@ -1353,7 +1358,7 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
             <div className="gf-panel-header" style={{ marginBottom: 0 }}>
               <h3 className="gf-section-title" style={{ fontSize: 16 }}>
                 <TrophyCupIcon size={15} />
-                太古国家队流派推荐
+                流派宝典 · 智能参谋
               </h3>
               <button
                 type="button"
@@ -1365,11 +1370,301 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
                 <CloseSealIcon size={14} />
               </button>
             </div>
-            <div className="gf-muted">
-              六大经典山海配阵参考，兼顾前期开荒与终章极限羁绊：
+
+            <div className="gf-subtabs gf-subtabs-2">
+              <button
+                type="button"
+                className={`gf-subtab-btn ${
+                  lineupModalTab === 'lineups' ? 'active' : ''
+                }`}
+                data-testid="tab-lineup-presets"
+                onClick={() => {
+                  guofengAudio.playClick();
+                  setLineupModalTab('lineups');
+                }}
+              >
+                流派推荐
+              </button>
+              <button
+                type="button"
+                className={`gf-subtab-btn ${
+                  lineupModalTab === 'advisor' ? 'active' : ''
+                }`}
+                data-testid="tab-lineup-advisor"
+                onClick={() => {
+                  guofengAudio.playClick();
+                  setLineupModalTab('advisor');
+                }}
+              >
+                智能参谋
+              </button>
             </div>
 
-            <div className="screen-stack" style={{ gap: 8 }}>
+            {lineupModalTab === 'advisor' ? (() => {
+              const targetStage =
+                CHAPTER_STAGES[
+                  Math.min(
+                    state.currentStageIndex,
+                    Math.max(0, CHAPTER_STAGES.length - 1)
+                  )
+                ] ?? CHAPTER_STAGES[0];
+              const readiness = simulateStageClearReadiness(state, targetStage);
+              const levelMap: Record<string, number> = {};
+              for (const art of state.artifacts) {
+                levelMap[art.artifactId] = art.level;
+              }
+              const rec = recommendCounterFormation(state.beasts, targetStage, {
+                codexCount: state.codexUnlocked.length,
+                ownedArtifactIds: state.artifacts.map((a) => a.artifactId),
+                equippedArtifactLevelMap: levelMap,
+                runeData: { runes: state.runes, equippedRunes: state.equippedRunes },
+                sectTech: state.sectTech,
+              });
+              const bottleneckLabelMap: Record<string, string> = {
+                no_deployed_beasts: '未上阵异兽',
+                understaffed_formation: '阵位未满编',
+                missing_frontline: '缺前排承伤',
+                faction_disadvantage: '阵营被克制',
+                unequipped_artifact: '未配法宝',
+                missing_runes: '缺符印镶嵌',
+                power_gap: '战力尚有缺口',
+              };
+              const winPct = Math.round(readiness.winRate * 100);
+              const recWinPct = Math.round(rec.estimatedWinRate * 100);
+              const recStance = STANCE_MAP[rec.recommendedStanceId];
+              const recArt = rec.recommendedArtifactId
+                ? ARTIFACT_MAP[rec.recommendedArtifactId]
+                : undefined;
+
+              return (
+                <div
+                  className="screen-stack"
+                  style={{ gap: 8 }}
+                  data-testid="smart-advisor-panel"
+                >
+                  <div className="stage-card" style={{ gap: 6 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontFamily: 'var(--font-serif)',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          color: 'var(--ink-gold-bright)',
+                        }}
+                      >
+                        当前目标：{targetStage.chapterName} · {targetStage.name}
+                      </span>
+                      <span
+                        className="gf-badge"
+                        style={{
+                          background:
+                            winPct >= 67
+                              ? 'rgba(63,184,154,0.22)'
+                              : 'rgba(201,64,56,0.25)',
+                          color: winPct >= 67 ? '#6ce3c4' : '#ff9b92',
+                        }}
+                      >
+                        当前胜率 {winPct}%
+                      </span>
+                    </div>
+
+                    <div className="gf-muted" style={{ fontSize: 11 }}>
+                      当前战力 {formatPower(readiness.teamPower)} · 平均 {readiness.avgRounds} 回合 · 场均伤害 {formatPower(readiness.avgDamageDealt)}
+                    </div>
+
+                    {readiness.bottleneckTags.length > 0 && (
+                      <div className="gf-pill-row">
+                        {readiness.bottleneckTags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="gf-badge"
+                            style={{
+                              background: 'rgba(201,64,56,0.18)',
+                              border: '1px solid rgba(239,92,82,0.45)',
+                              color: '#ffb4ac',
+                            }}
+                          >
+                            瓶颈：{bottleneckLabelMap[tag] ?? tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 3,
+                        fontSize: 11,
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      {readiness.suggestions.map((tip, idx) => (
+                        <div key={idx}>• {tip}</div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div
+                    className="stage-card"
+                    style={{
+                      gap: 6,
+                      borderColor: 'rgba(63,184,154,0.48)',
+                      background:
+                        'linear-gradient(140deg, rgba(16, 30, 26, 0.85), rgba(14, 11, 9, 0.95))',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontFamily: 'var(--font-serif)',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          color: 'var(--ink-jade-bright)',
+                        }}
+                      >
+                        参谋最优推演阵型
+                      </span>
+                      <span
+                        className="gf-badge"
+                        style={{
+                          background: 'rgba(242,169,59,0.22)',
+                          color: 'var(--ink-gold-bright)',
+                        }}
+                      >
+                        预计胜率 {recWinPct}%
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                      {rec.formationUids.map((uid, idx) => {
+                        if (!uid) return null;
+                        const b = beastByUid.get(uid);
+                        const tpl = b ? BEAST_MAP[b.templateId] : undefined;
+                        if (!b || !tpl) return null;
+                        const aiUrl = getBeastArtUrl(tpl.id);
+                        const imgUrl =
+                          aiUrl ?? renderBeastPortraitDataUrl(tpl, b.evolution, 72);
+                        return (
+                          <div
+                            key={`${uid}-${idx}`}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              padding: '2px 6px 2px 2px',
+                              borderRadius: 6,
+                              background: 'rgba(12,9,8,0.88)',
+                              border: '1px solid rgba(63,184,154,0.35)',
+                              fontSize: 10,
+                            }}
+                          >
+                            <img
+                              src={imgUrl}
+                              alt={tpl.name}
+                              style={{
+                                width: 20,
+                                height: 20,
+                                borderRadius: 4,
+                                objectFit: aiUrl ? 'cover' : 'contain',
+                              }}
+                            />
+                            <span>
+                              {idx < 2 ? '前' : '后'}·{tpl.name}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="gf-pill-row">
+                      {recStance && (
+                        <span
+                          className="gf-badge"
+                          style={{ background: 'rgba(230,194,120,0.14)', color: 'var(--ink-gold)' }}
+                        >
+                          <img
+                            src={getStanceArtUrl(rec.recommendedStanceId)}
+                            alt={recStance.name}
+                            style={{ width: 12, height: 12, borderRadius: '50%', objectFit: 'cover' }}
+                          />
+                          {recStance.name}
+                        </span>
+                      )}
+                      {recArt && (
+                        <span
+                          className="gf-badge"
+                          style={{ background: 'rgba(242,169,59,0.14)', color: '#ffe19c' }}
+                        >
+                          {recArt.name}
+                        </span>
+                      )}
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 2,
+                        fontSize: 10.5,
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      {rec.reasons.map((r, idx) => (
+                        <div key={idx}>• {r}</div>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="gf-btn gf-btn-gold"
+                      data-testid="btn-apply-advisor-formation"
+                      disabled={rec.formationUids.every((id) => !id)}
+                      onClick={() => {
+                        const ok = applyFormationPreset(
+                          rec.formationUids,
+                          rec.recommendedStanceId,
+                          rec.recommendedArtifactId
+                        );
+                        if (ok) {
+                          setAdvisorBrief(rec);
+                          (
+                            guofengAudio as { playArtifactCast?: () => void }
+                          ).playArtifactCast?.() ?? guofengAudio.playReward();
+                          setShowLineupModal(false);
+                          onNotify?.(
+                            `已一键套用推荐阵型（预计胜率 ${recWinPct}%）！`
+                          );
+                        }
+                      }}
+                    >
+                      <SparkSealIcon size={13} />
+                      一键套用推荐阵型
+                    </button>
+                  </div>
+                </div>
+              );
+            })() : (
+              <>
+                <div className="gf-muted">
+                  六大经典山海配阵参考，兼顾前期开荒与终章极限羁绊：
+                </div>
+
+                <div className="screen-stack" style={{ gap: 8 }}>
               {RECOMMENDED_LINEUPS.map((lineup) => {
                 const tierLabel =
                   lineup.tier === 'starter'
@@ -1558,6 +1853,8 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
                 );
               })}
             </div>
+              </>
+            )}
           </div>
         </div>
       )}

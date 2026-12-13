@@ -150,8 +150,7 @@ const GameShell: React.FC = () => {
         const tab = NAV_TABS[idx];
         if (tab) {
           ensureAudioUnlocked();
-          (guofengAudio as { playTabSwitch?: () => void }).playTabSwitch?.() ??
-            guofengAudio.playClick();
+          guofengAudio.playTabSwitch();
           setActiveTab(tab.id);
         }
       }
@@ -501,8 +500,7 @@ const GameShell: React.FC = () => {
                 data-testid={testId}
                 onClick={() => {
                   ensureAudioUnlocked();
-                  (guofengAudio as { playTabSwitch?: () => void }).playTabSwitch?.() ??
-                    guofengAudio.playClick();
+                  guofengAudio.playTabSwitch();
                   setActiveTab(id);
                 }}
               >

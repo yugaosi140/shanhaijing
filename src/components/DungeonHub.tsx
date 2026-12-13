@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { getBeastArtUrl, getSceneArtUrl } from '../assets/artManifest';
+import { getBeastArtUrl, getRelicArtUrl, getSceneArtUrl } from '../assets/artManifest';
 import { guofengAudio } from '../audio';
 import { renderBeastPortraitDataUrl } from '../canvas';
 import {
@@ -8,6 +8,7 @@ import {
   BEAST_MAP,
   CHAPTER_STAGES,
   REALM_DIFFICULTY_META,
+  RELICS,
   RELIC_MAP,
   WORLD_BOSS_TIERS,
   getArenaStageFromRival,
@@ -19,6 +20,7 @@ import { useGameStore } from '../state/gameStore';
 import { simulateStageClearReadiness } from '../strategy';
 import type {
   ArenaTier,
+  BattleHistoryEntry,
   ChapterStage,
   SecretRealmDifficulty,
   SecretRealmNode,
@@ -63,6 +65,14 @@ const LAYER_LABELS = [
 
 const REALM_DIFFICULTIES: SecretRealmDifficulty[] = ['normal', 'hard', 'abyss'];
 
+const BATTLE_MODE_LABELS: Record<BattleHistoryEntry['mode'], string> = {
+  stage: '主线',
+  tower: '镇妖塔',
+  boss: '凶兽',
+  realm: '秘境',
+  arena: '演武台',
+};
+
 export const DungeonHub: React.FC<ScreenProps> = ({
   onStartBattle,
   onNotify,
@@ -78,10 +88,17 @@ export const DungeonHub: React.FC<ScreenProps> = ({
     redeemArenaShop,
   } = useGameStore();
   const [subTab, setSubTab] = useState<DungeonSubTab>('story');
+  const [showRecentBattles, setShowRecentBattles] = useState(false);
+  const [showRelicCodex, setShowRelicCodex] = useState(false);
   const [selectedRealmDiff, setSelectedRealmDiff] =
     useState<SecretRealmDifficulty>(
       () => state.secretRealm?.difficulty ?? 'normal'
     );
+
+  const recentBattles = useMemo(
+    () => (state.recentBattles ?? []).slice(0, 10),
+    [state.recentBattles]
+  );
 
   const currentStage =
     CHAPTER_STAGES[
@@ -123,6 +140,27 @@ export const DungeonHub: React.FC<ScreenProps> = ({
     () => (currentStage ? simulateStageClearReadiness(state, currentStage) : null),
     [state, currentStage]
   );
+
+  const ownedRealmRelicSet = useMemo(
+    () => new Set(state.secretRealm?.relicIds ?? []),
+    [state.secretRealm?.relicIds]
+  );
+
+  const nextArenaRival = useMemo(() => {
+    const unSurpassed = ARENA_RIVALS.filter((r) => state.arenaRank > r.rankTarget);
+    if (unSurpassed.length === 0) return null;
+    return unSurpassed.reduce((closest, r) =>
+      r.rankTarget > closest.rankTarget ? r : closest
+    );
+  }, [state.arenaRank]);
+
+  const nextArenaReadiness = useMemo(() => {
+    if (subTab !== 'arena' || !nextArenaRival) return null;
+    return simulateStageClearReadiness(
+      state,
+      getArenaStageFromRival(nextArenaRival)
+    );
+  }, [subTab, nextArenaRival, state]);
 
   const launchBattle = (
     mode: 'stage' | 'tower' | 'boss' | 'realm' | 'arena',
@@ -225,6 +263,194 @@ export const DungeonHub: React.FC<ScreenProps> = ({
           <ArenaIcon size={12} active={subTab === 'arena'} />
           <span>演武台</span>
         </button>
+      </div>
+
+      {/* 最近战报折叠条 */}
+      <div
+        style={{
+          borderRadius: 10,
+          border: '1px solid rgba(230, 194, 120, 0.24)',
+          background: 'rgba(15, 11, 9, 0.88)',
+          padding: '6px 9px',
+          minWidth: 0,
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            minWidth: 0,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+            <QuestScrollIcon size={13} />
+            <span
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                color: 'var(--ink-gold)',
+                flexShrink: 0,
+              }}
+            >
+              最近战报
+            </span>
+            <span
+              className="gf-muted"
+              style={{
+                fontSize: 10,
+                minWidth: 0,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {recentBattles.length > 0
+                ? `近 ${recentBattles.length} 场 · 最近：${
+                    recentBattles[0].won ? '胜' : '败'
+                  }「${recentBattles[0].stageName}」`
+                : '暂无战报记录'}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="gf-btn gf-btn-sm gf-btn-ghost"
+            data-testid="btn-toggle-recent-battles"
+            style={{ flexShrink: 0, padding: '3px 8px', fontSize: 11 }}
+            onClick={() => {
+              guofengAudio.playClick();
+              setShowRecentBattles((prev) => !prev);
+            }}
+          >
+            {showRecentBattles ? '收起战报' : `查看战报 (${recentBattles.length})`}
+          </button>
+        </div>
+
+        {showRecentBattles && (
+          <div
+            data-testid="recent-battles-panel"
+            style={{
+              marginTop: 7,
+              paddingTop: 7,
+              borderTop: '1px solid rgba(230, 194, 120, 0.16)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 5,
+            }}
+          >
+            {recentBattles.length === 0 ? (
+              <div
+                className="gf-muted"
+                style={{ fontSize: 11, textAlign: 'center', padding: '6px 4px' }}
+              >
+                暂无最近战报，挑战主线、镇妖塔、凶兽、秘境或演武台后将自动收录最近 10 场战况！
+              </div>
+            ) : (
+              recentBattles.map((entry) => {
+                const mvpName = entry.mvpTemplateId
+                  ? (BEAST_MAP[entry.mvpTemplateId]?.name ?? entry.mvpTemplateId)
+                  : null;
+                return (
+                  <div
+                    key={entry.id}
+                    data-testid={`recent-battle-item-${entry.id}`}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 3,
+                      padding: '6px 8px',
+                      borderRadius: 8,
+                      background: 'rgba(11, 9, 8, 0.8)',
+                      border: `1px solid ${
+                        entry.won
+                          ? 'rgba(63, 184, 154, 0.28)'
+                          : 'rgba(201, 64, 56, 0.28)'
+                      }`,
+                      minWidth: 0,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        minWidth: 0,
+                      }}
+                    >
+                      <span
+                        className="gf-badge"
+                        style={{
+                          flexShrink: 0,
+                          background: entry.won
+                            ? 'rgba(63, 184, 154, 0.22)'
+                            : 'rgba(201, 64, 56, 0.24)',
+                          border: `1px solid ${
+                            entry.won
+                              ? 'rgba(108, 227, 196, 0.45)'
+                              : 'rgba(255, 138, 122, 0.45)'
+                          }`,
+                          color: entry.won ? '#7ff0d1' : '#ff9d92',
+                          fontWeight: 700,
+                        }}
+                      >
+                        {entry.won ? '胜' : '败'}
+                      </span>
+                      <span
+                        className="gf-badge"
+                        style={{
+                          flexShrink: 0,
+                          background: 'rgba(230, 194, 120, 0.14)',
+                          color: 'var(--ink-gold-bright)',
+                        }}
+                      >
+                        {BATTLE_MODE_LABELS[entry.mode] ?? entry.mode}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          color: 'var(--text-primary)',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          minWidth: 0,
+                          flex: 1,
+                        }}
+                        title={entry.stageName}
+                      >
+                        {entry.stageName}
+                      </span>
+                    </div>
+                    <div
+                      className="gf-muted"
+                      style={{
+                        fontSize: 10,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span>
+                        第 {entry.totalRounds} 回合 · 总伤害{' '}
+                        <strong style={{ color: 'var(--ink-gold)' }}>
+                          {formatPower(entry.totalDamageDealt)}
+                        </strong>
+                      </span>
+                      {mvpName && (
+                        <span style={{ color: '#ffcb6b', fontWeight: 700 }}>
+                          MVP · {mvpName}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
       </div>
 
       {/* ① 山海主线 */}
@@ -534,17 +760,34 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                   <div className="gf-pill-row">
                     {stage.enemies.map((enemy, idx) => {
                       const tpl = BEAST_MAP[enemy.templateId];
+                      const enemyArt = getBeastArtUrl(enemy.templateId);
                       return (
                         <span
                           key={`${stage.id}-e-${idx}`}
-                          className="gf-badge"
+                          className="gf-badge enemy-mini-chip"
                           style={{
                             background: 'rgba(15, 12, 10, 0.85)',
                             border: '1px solid rgba(255, 240, 210, 0.14)',
                             color: 'var(--text-secondary)',
                           }}
                         >
-                          {tpl?.name ?? enemy.templateId} Lv.{enemy.level}
+                          {enemyArt && (
+                            <img
+                              src={enemyArt}
+                              alt={tpl?.name ?? enemy.templateId}
+                              loading="lazy"
+                              style={{
+                                width: 15,
+                                height: 15,
+                                borderRadius: '50%',
+                                objectFit: 'cover',
+                                flexShrink: 0,
+                              }}
+                            />
+                          )}
+                          <span>
+                            {tpl?.name ?? enemy.templateId} Lv.{enemy.level}
+                          </span>
                         </span>
                       );
                     })}
@@ -690,17 +933,34 @@ export const DungeonHub: React.FC<ScreenProps> = ({
               <div className="gf-pill-row" style={{ justifyContent: 'center' }}>
                 {towerStage.enemies.map((enemy, idx) => {
                   const tpl = BEAST_MAP[enemy.templateId];
+                  const enemyArt = getBeastArtUrl(enemy.templateId);
                   return (
                     <span
                       key={`tower-e-${idx}`}
-                      className="gf-badge"
+                      className="gf-badge enemy-mini-chip"
                       style={{
                         background: 'rgba(15,12,10,0.9)',
                         border: '1px solid var(--border-gold)',
                         color: 'var(--text-primary)',
                       }}
                     >
-                      {tpl?.name ?? enemy.templateId} Lv.{enemy.level}
+                      {enemyArt && (
+                        <img
+                          src={enemyArt}
+                          alt={tpl?.name ?? enemy.templateId}
+                          loading="lazy"
+                          style={{
+                            width: 15,
+                            height: 15,
+                            borderRadius: '50%',
+                            objectFit: 'cover',
+                            flexShrink: 0,
+                          }}
+                        />
+                      )}
+                      <span>
+                        {tpl?.name ?? enemy.templateId} Lv.{enemy.level}
+                      </span>
                     </span>
                   );
                 })}
@@ -1010,6 +1270,7 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                       {state.secretRealm.relicIds.map((id, idx) => {
                         const relic = RELIC_MAP[id];
                         if (!relic) return null;
+                        const relicArtUrl = getRelicArtUrl(relic.id);
                         return (
                           <span
                             key={`${id}-${idx}`}
@@ -1018,10 +1279,42 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                               background: 'rgba(230, 194, 120, 0.16)',
                               border: '1px solid var(--border-gold)',
                               color: RARITY_COLORS[relic.rarity].color,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              padding: '2px 7px 2px 3px',
                             }}
                           >
-                            <SparkSealIcon size={11} />
-                            {relic.name}
+                            {relicArtUrl ? (
+                              <span
+                                className="relic-art-thumb"
+                                style={{
+                                  width: 20,
+                                  height: 20,
+                                  borderRadius: 5,
+                                  overflow: 'hidden',
+                                  border: '1px solid rgba(230, 194, 120, 0.55)',
+                                  background: '#0b0908',
+                                  flexShrink: 0,
+                                  display: 'inline-block',
+                                }}
+                              >
+                                <img
+                                  src={relicArtUrl}
+                                  alt={relic.name}
+                                  loading="lazy"
+                                  style={{
+                                    width: '100%',
+                                    height: '100%',
+                                    objectFit: 'cover',
+                                    display: 'block',
+                                  }}
+                                />
+                              </span>
+                            ) : (
+                              <SparkSealIcon size={11} />
+                            )}
+                            <span>{relic.name}</span>
                           </span>
                         );
                       })}
@@ -1122,6 +1415,180 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                 </div>
               </div>
             )}
+
+            {/* 太古遗物图鉴 (12件) 折叠抽屉 */}
+            <div
+              style={{
+                marginTop: 10,
+                paddingTop: 9,
+                borderTop: '1px solid rgba(230, 194, 120, 0.2)',
+              }}
+            >
+              <button
+                type="button"
+                className="gf-btn gf-btn-sm gf-btn-ghost"
+                data-testid="btn-toggle-relic-codex"
+                style={{
+                  width: '100%',
+                  justifyContent: 'space-between',
+                  padding: '6px 10px',
+                }}
+                onClick={() => {
+                  guofengAudio.playClick();
+                  setShowRelicCodex((prev) => !prev);
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <SparkSealIcon size={13} />
+                  <span>太古遗物图鉴 ({RELICS.length}件)</span>
+                </span>
+                <span className="gf-muted" style={{ fontSize: 11 }}>
+                  本轮已持 {ownedRealmRelicSet.size}/{RELICS.length} ·{' '}
+                  {showRelicCodex ? '收起 ▲' : '展开 ▼'}
+                </span>
+              </button>
+
+              {showRelicCodex && (
+                <div
+                  data-testid="realm-relic-codex-panel"
+                  className="screen-stack"
+                  style={{ gap: 7, marginTop: 8 }}
+                >
+                  {RELICS.map((relic) => {
+                    const isHeld = ownedRealmRelicSet.has(relic.id);
+                    const relicArtUrl = getRelicArtUrl(relic.id);
+                    const rarityStyle = RARITY_COLORS[relic.rarity];
+                    return (
+                      <div
+                        key={relic.id}
+                        className="stage-card"
+                        style={{
+                          padding: '7px 9px',
+                          opacity: isHeld ? 1 : 0.84,
+                          borderColor: isHeld
+                            ? 'rgba(63, 184, 154, 0.5)'
+                            : 'rgba(230, 194, 120, 0.22)',
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 9,
+                            minWidth: 0,
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: 40,
+                              height: 40,
+                              borderRadius: 8,
+                              border: `1px solid ${
+                                isHeld
+                                  ? 'rgba(63, 184, 154, 0.65)'
+                                  : 'rgba(230, 194, 120, 0.4)'
+                              }`,
+                              background:
+                                'radial-gradient(circle, rgba(230, 194, 120, 0.14), #0b0908 82%)',
+                              overflow: 'hidden',
+                              flexShrink: 0,
+                              display: 'grid',
+                              placeItems: 'center',
+                            }}
+                          >
+                            {relicArtUrl ? (
+                              <img
+                                src={relicArtUrl}
+                                alt={relic.name}
+                                loading="lazy"
+                                decoding="async"
+                                style={{
+                                  width: '100%',
+                                  height: '100%',
+                                  objectFit: 'cover',
+                                  display: 'block',
+                                }}
+                              />
+                            ) : (
+                              <SparkSealIcon size={18} />
+                            )}
+                          </div>
+
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 6,
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 5,
+                                  minWidth: 0,
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                <span
+                                  className="gf-badge"
+                                  style={{
+                                    background: rarityStyle.bg,
+                                    color: '#fff',
+                                    fontSize: 9.5,
+                                  }}
+                                >
+                                  {relic.rarity}
+                                </span>
+                                <span
+                                  style={{
+                                    fontSize: 12.5,
+                                    fontWeight: 700,
+                                    color: 'var(--ink-gold-bright)',
+                                  }}
+                                >
+                                  {relic.name}
+                                </span>
+                              </div>
+
+                              <span
+                                className="gf-badge"
+                                style={{
+                                  flexShrink: 0,
+                                  fontSize: 10,
+                                  background: isHeld
+                                    ? 'rgba(63, 184, 154, 0.2)'
+                                    : 'rgba(255, 255, 255, 0.07)',
+                                  border: `1px solid ${
+                                    isHeld
+                                      ? 'rgba(63, 184, 154, 0.45)'
+                                      : 'rgba(255, 255, 255, 0.14)'
+                                  }`,
+                                  color: isHeld
+                                    ? 'var(--ink-jade-bright)'
+                                    : 'var(--text-muted)',
+                                }}
+                              >
+                                {isHeld ? '已持有' : '未获取'}
+                              </span>
+                            </div>
+
+                            <div
+                              className="gf-muted"
+                              style={{ marginTop: 3, fontSize: 10.5, lineHeight: 1.35 }}
+                            >
+                              {relic.description}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Relic Draft Modal */}
@@ -1146,11 +1613,12 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                     {state.secretRealm.pendingRelicChoices.map((relicId) => {
                       const relic = RELIC_MAP[relicId];
                       if (!relic) return null;
+                      const relicArtUrl = getRelicArtUrl(relic.id);
                       return (
                         <button
                           key={relic.id}
                           type="button"
-                          className="stage-card"
+                          className="stage-card relic-choice-card"
                           style={{ textAlign: 'left', width: '100%' }}
                           data-testid={`btn-pick-relic-${relic.id}`}
                           onClick={() => {
@@ -1160,27 +1628,64 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                             onNotify?.(`获得秘境遗物「${relic.name}」！`);
                           }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <span
-                              className="gf-badge"
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                            <div
                               style={{
-                                background: RARITY_COLORS[relic.rarity].bg,
-                                color: '#fff',
+                                width: 52,
+                                height: 52,
+                                borderRadius: 10,
+                                border: '1px solid rgba(230, 194, 120, 0.55)',
+                                background:
+                                  'radial-gradient(circle, rgba(230, 194, 120, 0.14), #0b0908 82%)',
+                                boxShadow: 'inset 0 0 10px rgba(0, 0, 0, 0.85)',
+                                overflow: 'hidden',
+                                flexShrink: 0,
+                                display: 'grid',
+                                placeItems: 'center',
                               }}
                             >
-                              {relic.rarity}
-                            </span>
-                            <span
-                              style={{
-                                fontWeight: 700,
-                                fontSize: 13,
-                                color: 'var(--ink-gold-bright)',
-                              }}
-                            >
-                              {relic.name}
-                            </span>
+                              {relicArtUrl ? (
+                                <img
+                                  src={relicArtUrl}
+                                  alt={relic.name}
+                                  loading="lazy"
+                                  style={{
+                                    width: '100%',
+                                    height: '100%',
+                                    objectFit: 'cover',
+                                    display: 'block',
+                                  }}
+                                />
+                              ) : (
+                                <SparkSealIcon size={24} />
+                              )}
+                            </div>
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <span
+                                  className="gf-badge"
+                                  style={{
+                                    background: RARITY_COLORS[relic.rarity].bg,
+                                    color: '#fff',
+                                  }}
+                                >
+                                  {relic.rarity}
+                                </span>
+                                <span
+                                  style={{
+                                    fontWeight: 700,
+                                    fontSize: 13,
+                                    color: 'var(--ink-gold-bright)',
+                                  }}
+                                >
+                                  {relic.name}
+                                </span>
+                              </div>
+                              <div className="gf-muted" style={{ marginTop: 3 }}>
+                                {relic.description}
+                              </div>
+                            </div>
                           </div>
-                          <div className="gf-muted">{relic.description}</div>
                         </button>
                       );
                     })}
@@ -1460,24 +1965,104 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                     </div>
 
                     <div className="gf-pill-row">
-                      {rival.enemies.map((e, idx) => (
-                        <span
-                          key={`${rival.id}-e-${idx}`}
-                          className="gf-badge"
-                          style={{
-                            background: 'rgba(14,11,9,0.85)',
-                            border: '1px solid rgba(255,240,210,0.12)',
-                            color: 'var(--text-secondary)',
-                          }}
-                        >
-                          {BEAST_MAP[e.templateId]?.name ?? e.templateId} Lv.{e.level}
-                        </span>
-                      ))}
+                      {rival.enemies.map((e, idx) => {
+                        const enemyArt = getBeastArtUrl(e.templateId);
+                        const enemyName = BEAST_MAP[e.templateId]?.name ?? e.templateId;
+                        return (
+                          <span
+                            key={`${rival.id}-e-${idx}`}
+                            className="gf-badge enemy-mini-chip"
+                            style={{
+                              background: 'rgba(14,11,9,0.85)',
+                              border: '1px solid rgba(255,240,210,0.12)',
+                              color: 'var(--text-secondary)',
+                            }}
+                          >
+                            {enemyArt && (
+                              <img
+                                src={enemyArt}
+                                alt={enemyName}
+                                loading="lazy"
+                                style={{
+                                  width: 15,
+                                  height: 15,
+                                  borderRadius: '50%',
+                                  objectFit: 'cover',
+                                  flexShrink: 0,
+                                }}
+                              />
+                            )}
+                            <span>
+                              {enemyName} Lv.{e.level}
+                            </span>
+                          </span>
+                        );
+                      })}
                     </div>
 
                     <div className="gf-muted" style={{ fontSize: 10 }}>
                       胜赏：演武勋章+{rival.rewardMedals} · 仙玉+{rival.rewardJade}
                     </div>
+
+                    {nextArenaRival?.id === rival.id && nextArenaReadiness && (
+                      <div
+                        data-testid="arena-next-readiness"
+                        style={{
+                          marginTop: 2,
+                          padding: '4px 8px',
+                          borderRadius: 8,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 6,
+                          fontSize: 10.5,
+                          background:
+                            nextArenaReadiness.winRate >= 0.8
+                              ? 'rgba(63, 184, 154, 0.14)'
+                              : nextArenaReadiness.winRate >= 0.4
+                                ? 'rgba(242, 169, 59, 0.14)'
+                                : 'rgba(229, 98, 86, 0.14)',
+                          border: `1px solid ${
+                            nextArenaReadiness.winRate >= 0.8
+                              ? 'rgba(63, 184, 154, 0.48)'
+                              : nextArenaReadiness.winRate >= 0.4
+                                ? 'rgba(242, 169, 59, 0.48)'
+                                : 'rgba(229, 98, 86, 0.48)'
+                          }`,
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontWeight: 700,
+                            flexShrink: 0,
+                            color:
+                              nextArenaReadiness.winRate >= 0.8
+                                ? 'var(--ink-jade-bright)'
+                                : nextArenaReadiness.winRate >= 0.4
+                                  ? 'var(--ink-gold-bright)'
+                                  : '#ff8a7a',
+                          }}
+                        >
+                          战前胜率预估 · {Math.round(nextArenaReadiness.winRate * 100)}%
+                        </span>
+                        <span
+                          className="gf-muted"
+                          style={{
+                            fontSize: 10,
+                            minWidth: 0,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                          title={nextArenaReadiness.suggestions[0]}
+                        >
+                          {nextArenaReadiness.winRate >= 0.99
+                            ? '胜算稳妥，可冲击此名次'
+                            : nextArenaReadiness.suggestions[0] ??
+                              `预计约 ${nextArenaReadiness.avgRounds} 回合`}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 );
               })}

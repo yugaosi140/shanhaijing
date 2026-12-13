@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { guofengAudio } from '../audio';
+import { guofengAudio, type AudioDiagnostics, type BgmMode } from '../audio';
 import { getBeastArtUrl, getSceneArtUrl } from '../assets/artManifest';
 import { BRAND_ART_ASSETS } from '../assets/brandArtPack';
 import { renderBeastPortraitDataUrl } from '../canvas';
@@ -48,6 +48,8 @@ import {
 import {
   AdventureIcon,
   ArenaIcon,
+  AudioOffIcon,
+  AudioOnIcon,
   BeastEggIcon,
   CheckInIcon,
   CheckSealIcon,
@@ -67,6 +69,7 @@ import {
   ShopLanternIcon,
   SparkSealIcon,
   TowerIcon,
+  TrophyCupIcon,
   WorldBossIcon,
 } from './icons';
 
@@ -89,6 +92,14 @@ const ROLE_LABELS: Record<BeastRole, string> = {
   support: '济世·辅',
 };
 
+const BGM_MODE_LABELS: Record<BgmMode, string> = {
+  home: '山海清曲',
+  battle: '战鼓金戈',
+  boss: '凶兽镇岳',
+  summon: '祭坛灵韵',
+  victory: '凯旋华章',
+};
+
 export const HomeHub: React.FC<ScreenProps> = ({
   onStartBattle,
   onNotify,
@@ -106,6 +117,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
     claimFastIdle,
     praySect,
     upgradeSectTech,
+    updateAudioSettings,
   } = useGameStore();
 
   const [pendingIdle, setPendingIdle] = useState(() =>
@@ -118,8 +130,21 @@ export const HomeHub: React.FC<ScreenProps> = ({
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [sectModalOpen, setSectModalOpen] = useState(false);
   const [scrollModalOpen, setScrollModalOpen] = useState(false);
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [saveCodeInput, setSaveCodeInput] = useState('');
   const [leaderArtFailed, setLeaderArtFailed] = useState(false);
+  const [audioDrawerOpen, setAudioDrawerOpen] = useState(false);
+  const [audioDiag, setAudioDiag] = useState<AudioDiagnostics>(() =>
+    guofengAudio.getAudioDiagnostics()
+  );
+
+  useEffect(() => {
+    setAudioDiag(guofengAudio.getAudioDiagnostics());
+    const unsub = guofengAudio.subscribe(() => {
+      setAudioDiag(guofengAudio.getAudioDiagnostics());
+    });
+    return unsub;
+  }, [state.audio, saveModalOpen, audioDrawerOpen]);
 
   useEffect(() => {
     setNowMs(Date.now());
@@ -434,6 +459,112 @@ export const HomeHub: React.FC<ScreenProps> = ({
     setSaveModalOpen(false);
   };
 
+  const handleToggleBgm = () => {
+    const nextBgm = !state.audio.bgmEnabled;
+    guofengAudio.unlock();
+    guofengAudio.setSettings({ bgmEnabled: nextBgm });
+    updateAudioSettings({ bgmEnabled: nextBgm });
+    if (nextBgm) {
+      guofengAudio.startBgm('home');
+    } else {
+      guofengAudio.stopBgm();
+    }
+    guofengAudio.playClick();
+    setAudioDiag(guofengAudio.getAudioDiagnostics());
+  };
+
+  const handleToggleSfx = () => {
+    const nextSfx = !state.audio.sfxEnabled;
+    guofengAudio.unlock();
+    guofengAudio.setSettings({ sfxEnabled: nextSfx });
+    updateAudioSettings({ sfxEnabled: nextSfx });
+    if (nextSfx) {
+      guofengAudio.playClick();
+    }
+    setAudioDiag(guofengAudio.getAudioDiagnostics());
+  };
+
+  const handleChangeAudioVolume = (pct: number) => {
+    const normalized = Math.max(0, Math.min(1, pct / 100));
+    guofengAudio.unlock();
+    guofengAudio.setSettings({ volume: normalized });
+    updateAudioSettings({ volume: normalized });
+    setAudioDiag(guofengAudio.getAudioDiagnostics());
+  };
+
+  const audioTrackStatus = !state.audio.bgmEnabled
+    ? '琴箫已静音'
+    : audioDiag.currentBgmMode
+      ? BGM_MODE_LABELS[audioDiag.currentBgmMode]
+      : audioDiag.pendingBgmMode
+        ? '待触屏唤醒'
+        : '静默待机';
+
+  const audioReverbStatus = audioDiag.reverbReady ? '玉磬混响开启' : '干声直通';
+  const audioEngineStatus =
+    audioDiag.unlocked && audioDiag.contextState === 'running'
+      ? '声场已激活'
+      : audioDiag.unlocked
+        ? '待恢复'
+        : '待唤醒';
+
+  const renderAudioMixerCard = () => (
+    <div className="save-diagnostics-card" data-testid="audio-mixer-card">
+      <div className="save-diagnostics-head">
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          {state.audio.bgmEnabled || state.audio.sfxEnabled ? (
+            <AudioOnIcon size={13} active />
+          ) : (
+            <AudioOffIcon size={13} />
+          )}
+          国风音律调音台
+        </span>
+        <span className="gf-muted">音量 {Math.round(state.audio.volume * 100)}%</span>
+      </div>
+
+      <div className="save-diagnostics-grid" data-testid="audio-diagnostics-status">
+        <span>音轨：{audioTrackStatus}</span>
+        <span>混响：{audioReverbStatus}</span>
+        <span>声场：{audioEngineStatus}</span>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+        <button
+          type="button"
+          className={`gf-btn gf-btn-sm ${state.audio.bgmEnabled ? 'gf-btn-jade' : 'gf-btn-ghost'}`}
+          data-testid="btn-toggle-bgm"
+          onClick={handleToggleBgm}
+        >
+          背景琴箫：{state.audio.bgmEnabled ? '开启' : '关闭'}
+        </button>
+
+        <button
+          type="button"
+          className={`gf-btn gf-btn-sm ${state.audio.sfxEnabled ? 'gf-btn-gold' : 'gf-btn-ghost'}`}
+          data-testid="btn-toggle-sfx"
+          onClick={handleToggleSfx}
+        >
+          战斗音效：{state.audio.sfxEnabled ? '开启' : '关闭'}
+        </button>
+      </div>
+
+      <label className="audio-slider-row">
+        <span className="gf-muted" style={{ flexShrink: 0 }}>
+          音量调节
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={Math.round(state.audio.volume * 100)}
+          aria-label="音量调节"
+          data-testid="input-audio-volume"
+          onChange={(e) => handleChangeAudioVolume(Number(e.target.value))}
+        />
+      </label>
+    </div>
+  );
+
   const leaderEvo = leaderBeast && leaderTemplate
     ? leaderTemplate.evolutions.find((e) => e.stage === leaderBeast.evolution) ??
       leaderTemplate.evolutions[0]
@@ -513,18 +644,32 @@ export const HomeHub: React.FC<ScreenProps> = ({
             <CrownSealIcon size={11} />
             镇殿主将台
           </span>
-          <button
-            type="button"
-            className="home-scroll-btn"
-            data-testid="btn-shanhai-scroll"
-            onClick={() => {
-              guofengAudio.playClick();
-              setScrollModalOpen(true);
-            }}
-          >
-            <NavCodexIcon size={12} active />
-            山海卷轴
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+            <button
+              type="button"
+              className="home-scroll-btn"
+              data-testid="btn-battle-history"
+              onClick={() => {
+                guofengAudio.playClick();
+                setHistoryModalOpen(true);
+              }}
+            >
+              <TrophyCupIcon size={12} />
+              战绩名录
+            </button>
+            <button
+              type="button"
+              className="home-scroll-btn"
+              data-testid="btn-shanhai-scroll"
+              onClick={() => {
+                guofengAudio.playClick();
+                setScrollModalOpen(true);
+              }}
+            >
+              <NavCodexIcon size={12} active />
+              山海卷轴
+            </button>
+          </div>
         </div>
         <div className="home-hero-grid">
           <button
@@ -1080,6 +1225,77 @@ export const HomeHub: React.FC<ScreenProps> = ({
         </button>
       </section>
 
+      {/* 主殿底部国风音律调音台快捷区（折叠收纳，不占主屏滚动高度） */}
+      <section
+        className="gf-panel"
+        style={{ padding: '8px 10px', gap: 8 }}
+        data-testid="home-audio-quick-bar"
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            minWidth: 0,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              minWidth: 0,
+              overflow: 'hidden',
+            }}
+          >
+            {state.audio.bgmEnabled || state.audio.sfxEnabled ? (
+              <AudioOnIcon size={14} active />
+            ) : (
+              <AudioOffIcon size={14} />
+            )}
+            <span
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                color: 'var(--ink-gold-bright)',
+                flexShrink: 0,
+              }}
+            >
+              国风音律
+            </span>
+            <span
+              className="gf-muted"
+              style={{
+                fontSize: 11,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              琴箫{state.audio.bgmEnabled ? '开' : '关'} · 音效{state.audio.sfxEnabled ? '开' : '关'} ·{' '}
+              {Math.round(state.audio.volume * 100)}%
+            </span>
+          </div>
+
+          <button
+            type="button"
+            className={`gf-btn gf-btn-sm ${audioDrawerOpen ? 'gf-btn-gold' : 'gf-btn-ghost'}`}
+            style={{ flexShrink: 0 }}
+            data-testid="btn-toggle-audio-drawer"
+            onClick={() => {
+              guofengAudio.unlock();
+              guofengAudio.playClick();
+              setAudioDrawerOpen((prev) => !prev);
+            }}
+          >
+            {audioDrawerOpen ? '收起调音' : '调音台'}
+          </button>
+        </div>
+
+        {audioDrawerOpen && !saveModalOpen && renderAudioMixerCard()}
+      </section>
+
       {/* Adventure Interactive Modal */}
       {adventureModalOpen && availableAdventure && (
         <div
@@ -1354,6 +1570,111 @@ export const HomeHub: React.FC<ScreenProps> = ({
                 恢复本地最近备份
               </button>
             </div>
+
+            {/* 国风音律调音台 */}
+            <div data-testid="audio-settings-panel">
+              {renderAudioMixerCard()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 战绩名录 Modal */}
+      {historyModalOpen && (
+        <div
+          className="gf-modal-backdrop"
+          data-testid="battle-history-modal"
+          onClick={() => setHistoryModalOpen(false)}
+        >
+          <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="gf-panel-header" style={{ marginBottom: 0 }}>
+              <h3 className="gf-section-title" style={{ fontSize: 16 }}>
+                <TrophyCupIcon size={16} />
+                山海战绩名录
+              </h3>
+              <button
+                type="button"
+                className="gf-btn gf-btn-sm gf-btn-ghost"
+                onClick={() => setHistoryModalOpen(false)}
+                aria-label="关闭战绩名录"
+              >
+                <CloseSealIcon size={14} />
+              </button>
+            </div>
+
+            {(!state.recentBattles || state.recentBattles.length === 0) ? (
+              <div className="gf-muted" style={{ textAlign: 'center', padding: '16px 6px' }}>
+                尚无出征战报记录，前往山海历练立下赫赫战功吧！
+              </div>
+            ) : (
+              <div className="screen-stack" style={{ gap: 6 }}>
+                {state.recentBattles.map((entry) => {
+                  const mvpTpl = entry.mvpTemplateId
+                    ? BEAST_MAP[entry.mvpTemplateId]
+                    : undefined;
+                  const mvpArt = mvpTpl ? getBeastArtUrl(mvpTpl.id) : null;
+                  const modeText =
+                    entry.mode === 'arena'
+                      ? '演武'
+                      : entry.mode === 'boss'
+                        ? '凶兽'
+                        : entry.mode === 'tower'
+                          ? '镇妖塔'
+                          : entry.mode === 'realm'
+                            ? '秘境'
+                            : '主线';
+                  return (
+                    <div key={entry.id} className="battle-history-row">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+                        <span
+                          className="gf-badge"
+                          style={{
+                            background: entry.won
+                              ? 'rgba(63, 184, 154, 0.25)'
+                              : 'rgba(201, 64, 56, 0.28)',
+                            border: `1px solid ${
+                              entry.won
+                                ? 'rgba(108, 227, 196, 0.55)'
+                                : 'rgba(239, 92, 82, 0.55)'
+                            }`,
+                            color: entry.won ? '#6ce3c4' : '#ff9b92',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {entry.won ? '胜' : '败'}
+                        </span>
+                        {mvpArt && (
+                          <img
+                            src={mvpArt}
+                            alt={mvpTpl?.name ?? 'MVP'}
+                            className="relic-art-thumb"
+                            style={{ objectPosition: 'center 20%' }}
+                          />
+                        )}
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div
+                            style={{
+                              fontSize: 12,
+                              fontWeight: 700,
+                              color: 'var(--text-primary)',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
+                            [{modeText}] {entry.stageName}
+                          </div>
+                          <div className="gf-muted" style={{ fontSize: 10 }}>
+                            {entry.totalRounds} 回合 · 总伤 {formatPower(entry.totalDamageDealt)}
+                            {mvpTpl ? ` · MVP ${mvpTpl.name}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}

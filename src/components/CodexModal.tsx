@@ -14,6 +14,7 @@ import {
 } from '../data';
 import { BEAST_BUILD_GUIDES } from '../data/metaGuide';
 import { useGameStore } from '../state/gameStore';
+import { analyzeCollectionGap } from '../strategy';
 import type {
   BeastTemplate,
   EvolutionStage,
@@ -32,7 +33,9 @@ import {
   CheckSealIcon,
   CloseSealIcon,
   FactionCrestIcon,
+  NavBeastsIcon,
   NavCodexIcon,
+  NavSummonIcon,
   PowerEmblemIcon,
   QuestScrollIcon,
   RoleEmblemIcon,
@@ -79,7 +82,7 @@ const CODEX_PREVIEW_LABELS: Record<EvolutionStage, string> = {
 };
 
 export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
-  const { state, claimQuest, claimAllQuests } = useGameStore();
+  const { state, claimQuest, claimAllQuests, setActiveTab } = useGameStore();
   const [subTab, setSubTab] = useState<CodexSubTab>('codex');
   const [factionFilter, setFactionFilter] = useState<'ALL' | Faction>('ALL');
   const [ownedFilter, setOwnedFilter] = useState<'ALL' | 'owned' | 'locked'>('ALL');
@@ -125,6 +128,11 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
   const codexCount = state.codexUnlocked.length;
   const codexPct =
     BEASTS.length > 0 ? Math.round((codexCount / BEASTS.length) * 100) : 0;
+
+  const collectionGap = useMemo(
+    () => analyzeCollectionGap(state.beasts),
+    [state.beasts]
+  );
 
   const handleClaimQuest = (questId: string, title: string) => {
     guofengAudio.playClick();
@@ -302,6 +310,89 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
               （当前生效：+{codexCount}%）
             </div>
 
+            {(collectionGap.nearCompleteBonds.length > 0 ||
+              collectionGap.nearCompleteCombos.length > 0) && (
+              <div
+                data-testid="codex-near-resonance"
+                style={{
+                  marginBottom: 8,
+                  padding: '6px 9px',
+                  borderRadius: 9,
+                  background: 'rgba(242, 169, 59, 0.09)',
+                  border: '1px solid rgba(242, 169, 59, 0.34)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                  fontSize: 11,
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                  }}
+                >
+                  <div style={{ color: 'var(--ink-gold-bright)', fontWeight: 700 }}>
+                    即将共鸣（差 1 兽即可激活）
+                  </div>
+                  <button
+                    type="button"
+                    className="gf-btn gf-btn-sm gf-btn-gold"
+                    data-testid="btn-codex-gap-goto-summon"
+                    style={{ padding: '2px 8px', fontSize: 10.5, flexShrink: 0 }}
+                    onClick={() => {
+                      guofengAudio.playClick();
+                      setActiveTab('summon');
+                    }}
+                  >
+                    <NavSummonIcon size={11} active />
+                    <span>前往孵化</span>
+                  </button>
+                </div>
+                <div className="gf-pill-row">
+                  {collectionGap.nearCompleteCombos.slice(0, 3).map((c) => {
+                    const missingName = c.missingTemplateIds
+                      .map((id) => BEAST_MAP[id]?.name ?? id)
+                      .join('/');
+                    return (
+                      <span
+                        key={`gap-c-${c.comboId}`}
+                        className="gf-badge"
+                        style={{
+                          background: 'rgba(242,169,59,0.16)',
+                          border: '1px solid rgba(242,169,59,0.42)',
+                          color: '#ffe19c',
+                        }}
+                      >
+                        <PowerEmblemIcon size={10} />
+                        合击·{c.name}（缺 {missingName}）
+                      </span>
+                    );
+                  })}
+                  {collectionGap.nearCompleteBonds.slice(0, 3).map((b) => {
+                    const missingName = b.missingTemplateIds
+                      .map((id) => BEAST_MAP[id]?.name ?? id)
+                      .join('/');
+                    return (
+                      <span
+                        key={`gap-b-${b.bondId}`}
+                        className="gf-badge"
+                        style={{
+                          background: 'rgba(63,184,154,0.14)',
+                          border: '1px solid rgba(63,184,154,0.38)',
+                          color: 'var(--ink-jade-bright)',
+                        }}
+                      >
+                        羁绊·{b.name}（缺 {missingName}）
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div style={{ marginBottom: 7 }}>
               <input
                 type="search"
@@ -383,6 +474,8 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                     <img
                       src={portrait}
                       alt={tpl.name}
+                      loading="lazy"
+                      decoding="async"
                       className="beast-card-img"
                       style={{
                         objectFit: aiArt ? 'cover' : 'contain',
@@ -903,6 +996,55 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                 })}
               </div>
             </div>
+
+            {(() => {
+              const isOwnedInBag = state.beasts.some(
+                (b) => b.templateId === inspectBeast.id
+              );
+              return (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    paddingTop: 4,
+                    borderTop: '1px solid rgba(230, 194, 120, 0.18)',
+                  }}
+                >
+                  {isOwnedInBag ? (
+                    <button
+                      type="button"
+                      className="gf-btn gf-btn-jade"
+                      style={{ flex: 1 }}
+                      data-testid="btn-codex-goto-beast"
+                      onClick={() => {
+                        guofengAudio.playClick();
+                        setInspectBeast(null);
+                        setActiveTab('beasts');
+                      }}
+                    >
+                      <NavBeastsIcon size={14} active />
+                      <span>前往培养此兽</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="gf-btn gf-btn-gold"
+                      style={{ flex: 1 }}
+                      data-testid="btn-codex-goto-summon"
+                      onClick={() => {
+                        guofengAudio.playClick();
+                        setInspectBeast(null);
+                        setActiveTab('summon');
+                      }}
+                    >
+                      <NavSummonIcon size={14} active />
+                      <span>前往祭坛孵化</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
