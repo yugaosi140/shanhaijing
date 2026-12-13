@@ -1,0 +1,1400 @@
+/* ==========================================================================
+   山海经异兽录 H5 - Guofeng Component Styles (Mobile-first 9:16, max 430px)
+   ========================================================================== */
+
+.screen-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+}
+
+/* Panels & Cards */
+.gf-panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-gold);
+  border-radius: 12px;
+  padding: 11px;
+  box-shadow: var(--shadow-panel);
+  position: relative;
+  overflow: hidden;
+  max-width: 100%;
+}
+
+.gf-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 85% 0%, rgba(230, 194, 120, 0.08), transparent 48%);
+  pointer-events: none;
+}
+
+.gf-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.gf-section-title {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-gold-bright);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: 0.05em;
+}
+
+.gf-section-title::before {
+  content: '◆';
+  font-size: 10px;
+  color: var(--ink-crimson-bright);
+}
+
+.gf-muted {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.gf-subtext {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* Guofeng Buttons */
+.gf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
+  white-space: nowrap;
+}
+
+.gf-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.gf-btn-sm {
+  padding: 5px 9px;
+  font-size: 11px;
+  border-radius: 7px;
+}
+
+.gf-btn-lg {
+  padding: 10px 14px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+
+.gf-btn-gold {
+  background: linear-gradient(135deg, #f3cd7a 0%, #c98f32 100%);
+  color: #1d1206;
+  border: 1px solid #ffe7ab;
+  box-shadow: 0 3px 12px rgba(230, 194, 120, 0.3);
+}
+
+.gf-btn-crimson {
+  background: linear-gradient(135deg, #d84a40 0%, #8f1d17 100%);
+  color: #fff3e4;
+  border: 1px solid rgba(255, 196, 150, 0.45);
+  box-shadow: 0 3px 12px rgba(201, 64, 56, 0.35);
+}
+
+.gf-btn-jade {
+  background: linear-gradient(135deg, #47c7a7 0%, #237562 100%);
+  color: #ebfff9;
+  border: 1px solid rgba(130, 245, 214, 0.45);
+  box-shadow: 0 3px 12px rgba(63, 184, 154, 0.3);
+}
+
+.gf-btn-violet {
+  background: linear-gradient(135deg, #a876f2 0%, #6333ad 100%);
+  color: #f6eeff;
+  border: 1px solid rgba(212, 184, 255, 0.45);
+  box-shadow: 0 3px 12px rgba(158, 108, 230, 0.32);
+}
+
+.gf-btn-ghost {
+  background: rgba(38, 30, 24, 0.88);
+  color: var(--text-primary);
+  border: 1px solid var(--border-gold);
+}
+
+/* Sub-tabs & Filter Pills */
+.gf-subtabs {
+  display: grid;
+  gap: 6px;
+  background: rgba(18, 14, 11, 0.9);
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border-gold);
+}
+
+.gf-subtabs-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.gf-subtabs-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.gf-subtabs-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.gf-subtabs-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.gf-subtabs-5 .gf-subtab-btn {
+  padding: 6px 2px;
+  font-size: 11px;
+}
+
+.gf-subtab-btn {
+  padding: 7px 6px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-align: center;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gf-subtab-btn.active {
+  background: linear-gradient(135deg, rgba(230, 194, 120, 0.24), rgba(201, 64, 56, 0.2));
+  color: var(--ink-gold-bright);
+  border: 1px solid rgba(230, 194, 120, 0.45);
+  box-shadow: 0 0 10px rgba(230, 194, 120, 0.16);
+}
+
+.gf-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.gf-pill {
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(29, 23, 19, 0.9);
+  border: 1px solid rgba(230, 194, 120, 0.2);
+  color: var(--text-secondary);
+}
+
+.gf-pill.active {
+  background: rgba(230, 194, 120, 0.22);
+  border-color: var(--ink-gold);
+  color: var(--ink-gold-bright);
+}
+
+/* Badges & Tags */
+.gf-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.gf-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 240, 210, 0.12);
+  overflow: hidden;
+}
+
+.gf-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #c98f32, #ffe19c);
+  transition: width 0.25s ease;
+}
+
+/* ==========================================================================
+   BeastCard
+   ========================================================================== */
+.beast-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  width: 100%;
+}
+
+.beast-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.beast-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card);
+  border-radius: 10px;
+  border: 1px solid rgba(230, 194, 120, 0.25);
+  padding: 5px;
+  text-align: left;
+  overflow: hidden;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  width: 100%;
+  min-width: 0;
+}
+
+.beast-card:active {
+  transform: scale(0.97);
+}
+
+.beast-card.rarity-R {
+  border-color: rgba(143, 164, 184, 0.48);
+}
+.beast-card.rarity-SR {
+  border-color: rgba(94, 194, 164, 0.56);
+  box-shadow: 0 0 10px rgba(94, 194, 164, 0.14);
+}
+.beast-card.rarity-SSR {
+  border-color: rgba(185, 117, 245, 0.65);
+  box-shadow: 0 0 12px rgba(185, 117, 245, 0.2);
+}
+.beast-card.rarity-UR {
+  border-color: rgba(242, 169, 59, 0.8);
+  box-shadow: 0 0 14px rgba(242, 169, 59, 0.26);
+}
+.beast-card.rarity-SP {
+  border-color: rgba(242, 82, 68, 0.88);
+  box-shadow: 0 0 16px rgba(242, 82, 68, 0.34);
+}
+
+.beast-card.selected {
+  outline: 2px solid var(--ink-gold-bright);
+  outline-offset: 1px;
+  box-shadow: 0 0 18px rgba(255, 225, 156, 0.42);
+}
+
+.beast-card.fodder-selected {
+  outline: 2px solid var(--ink-crimson-bright);
+  outline-offset: 1px;
+  box-shadow: 0 0 16px rgba(239, 92, 82, 0.45);
+}
+
+.beast-card-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 7px;
+  background: radial-gradient(circle at 50% 45%, rgba(62, 46, 32, 0.55), rgba(12, 9, 8, 0.92));
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.beast-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.beast-card-rarity-seal {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-family: var(--font-serif);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.beast-card-faction-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  background: rgba(12, 10, 8, 0.78);
+  border: 1px solid rgba(230, 194, 120, 0.35);
+  color: var(--ink-gold-bright);
+}
+
+.beast-card-lock-badge {
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(14, 11, 9, 0.86);
+  border: 1px solid var(--border-gold);
+  color: var(--ink-gold-bright);
+  display: grid;
+  place-items: center;
+}
+
+.beast-card-evo-pill {
+  position: absolute;
+  bottom: 3px;
+  left: 3px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  background: rgba(14, 11, 9, 0.84);
+  color: #ffd788;
+  border: 1px solid rgba(230, 194, 120, 0.28);
+}
+
+.beast-card-deployed-tag {
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1.2;
+  background: rgba(63, 184, 154, 0.24);
+  color: #7bf0d2;
+  border: 1px solid rgba(63, 184, 154, 0.55);
+  flex-shrink: 0;
+}
+
+.beast-card-body {
+  padding: 4px 2px 1px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.beast-card-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+}
+
+.beast-card-name {
+  font-family: var(--font-serif);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.beast-card-lv {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-gold);
+  flex-shrink: 0;
+}
+
+.beast-card-stars {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  color: #f6bf4f;
+  font-size: 9px;
+  line-height: 1.1;
+}
+
+.beast-card-power {
+  font-size: 10px;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* ==========================================================================
+   HomeHub
+   ========================================================================== */
+.home-hero {
+  position: relative;
+  border-radius: 14px;
+  border: 1px solid var(--border-gold-strong);
+  background:
+    radial-gradient(circle at 50% 42%, rgba(230, 194, 120, 0.16), transparent 62%),
+    radial-gradient(circle at 18% 85%, rgba(63, 184, 154, 0.12), transparent 50%),
+    linear-gradient(175deg, #211812 0%, #100c0a 65%, #19130f 100%);
+  padding: 12px;
+  overflow: hidden;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+}
+
+.home-hero-bagua {
+  position: absolute;
+  right: -34px;
+  top: -30px;
+  width: 170px;
+  height: 170px;
+  border-radius: 50%;
+  border: 1px dashed rgba(230, 194, 120, 0.22);
+  opacity: 0.65;
+  animation: shanhaiSpin 28s linear infinite;
+  pointer-events: none;
+}
+
+.home-hero-grid {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  position: relative;
+  z-index: 1;
+}
+
+.home-leader-stage {
+  width: 124px;
+  height: 124px;
+  border-radius: 12px;
+  border: 1px solid rgba(230, 194, 120, 0.42);
+  background: radial-gradient(circle at 50% 52%, rgba(230, 194, 120, 0.18), rgba(11, 9, 8, 0.92));
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.home-leader-img {
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+  animation: shanhaiFloat 3.6s ease-in-out infinite;
+}
+
+.home-leader-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.home-idle-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: linear-gradient(135deg, rgba(46, 34, 21, 0.92), rgba(24, 18, 13, 0.96));
+  border: 1px solid var(--border-gold);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.home-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.home-quick-card {
+  background: var(--bg-panel-soft);
+  border: 1px solid rgba(230, 194, 120, 0.24);
+  border-radius: 11px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.home-quick-card:active {
+  transform: scale(0.98);
+}
+
+/* ==========================================================================
+   SummonAltar
+   ========================================================================== */
+.altar-stage {
+  position: relative;
+  border-radius: 14px;
+  border: 1px solid var(--border-gold-strong);
+  background:
+    radial-gradient(circle at 50% 48%, rgba(230, 194, 120, 0.2), rgba(14, 11, 9, 0.95) 68%);
+  padding: 16px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.altar-bagua-wrapper {
+  position: relative;
+  width: 176px;
+  height: 176px;
+  display: grid;
+  place-items: center;
+}
+
+.altar-ring-outer {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px dashed rgba(230, 194, 120, 0.48);
+  box-shadow: inset 0 0 28px rgba(230, 194, 120, 0.18), 0 0 24px rgba(230, 194, 120, 0.16);
+  animation: shanhaiSpin 22s linear infinite;
+}
+
+.altar-ring-inner {
+  position: absolute;
+  inset: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(63, 184, 154, 0.45);
+  box-shadow: 0 0 18px rgba(63, 184, 154, 0.2);
+  animation: shanhaiSpin 14s linear infinite reverse;
+}
+
+.altar-egg-orb {
+  position: relative;
+  width: 96px;
+  height: 112px;
+  border-radius: 50% 50% 46% 46% / 58% 58% 42% 42%;
+  background:
+    radial-gradient(circle at 35% 30%, #fff0c2 0%, #dfad4e 36%, #7d4c1c 78%, #341d0b 100%);
+  border: 2px solid #ffe49f;
+  box-shadow:
+    0 0 26px rgba(230, 194, 120, 0.52),
+    inset 0 -10px 18px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  animation: shanhaiFloat 3s ease-in-out infinite;
+}
+
+.altar-egg-orb.shaking {
+  animation: eggShake 0.45s ease-in-out infinite;
+  box-shadow: 0 0 38px rgba(255, 220, 130, 0.85), 0 0 60px rgba(201, 64, 56, 0.5);
+}
+
+.altar-egg-rune {
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 800;
+  color: #3b1c06;
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.65);
+}
+
+@keyframes eggShake {
+  0%, 100% { transform: rotate(0deg) scale(1.03); }
+  20% { transform: rotate(-9deg) scale(1.06); }
+  40% { transform: rotate(9deg) scale(1.06); }
+  60% { transform: rotate(-7deg) scale(1.08); }
+  80% { transform: rotate(7deg) scale(1.06); }
+}
+
+.summon-actions-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.summon-reveal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.summon-reveal-card {
+  border-radius: 10px;
+  padding: 6px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-gold);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  animation: cardRevealPop 0.35s ease backwards;
+}
+
+@keyframes cardRevealPop {
+  from {
+    opacity: 0;
+    transform: scale(0.86) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* ==========================================================================
+   BeastRoster & Devour Cauldron
+   ========================================================================== */
+.inspector-hero {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+
+.inspector-portrait-box {
+  width: 96px;
+  height: 96px;
+  border-radius: 11px;
+  border: 1px solid var(--border-gold-strong);
+  background: radial-gradient(circle at 50% 45%, rgba(230, 194, 120, 0.16), rgba(11, 9, 8, 0.94));
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.inspector-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.stat-chip {
+  background: rgba(19, 15, 12, 0.9);
+  border: 1px solid rgba(255, 240, 210, 0.1);
+  border-radius: 7px;
+  padding: 5px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.stat-chip-k {
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
+.stat-chip-v {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.devour-cauldron-panel {
+  border: 1px solid rgba(239, 92, 82, 0.6);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(201, 64, 56, 0.2), rgba(22, 14, 13, 0.96) 70%);
+  border-radius: 11px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skill-item-card {
+  background: rgba(18, 14, 11, 0.88);
+  border: 1px solid rgba(230, 194, 120, 0.16);
+  border-radius: 8px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* ==========================================================================
+   FormationPanel
+   ========================================================================== */
+.formation-arena {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(230, 194, 120, 0.1), rgba(14, 11, 9, 0.95));
+  border: 1px solid var(--border-gold);
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.formation-row-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-gold);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.formation-row-front {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 28px;
+}
+
+.formation-row-back {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.formation-slot {
+  min-height: 112px;
+  border-radius: 10px;
+  border: 1.5px dashed rgba(230, 194, 120, 0.32);
+  background: rgba(20, 16, 13, 0.85);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  gap: 3px;
+  position: relative;
+  text-align: center;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.formation-slot.filled {
+  border-style: solid;
+  border-color: rgba(230, 194, 120, 0.5);
+  background: var(--bg-card);
+}
+
+.formation-slot.active-slot {
+  border-color: var(--ink-gold-bright);
+  box-shadow: 0 0 16px rgba(255, 225, 156, 0.42);
+}
+
+.bond-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(20, 16, 13, 0.86);
+  border: 1px solid rgba(255, 240, 210, 0.12);
+}
+
+.bond-card.active {
+  border-color: rgba(63, 184, 154, 0.65);
+  background: linear-gradient(90deg, rgba(63, 184, 154, 0.16), rgba(20, 16, 13, 0.9));
+}
+
+/* ==========================================================================
+   DungeonHub
+   ========================================================================== */
+.chapter-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.chapter-pill {
+  padding: 6px 3px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+  background: rgba(24, 19, 16, 0.9);
+  border: 1px solid rgba(230, 194, 120, 0.2);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chapter-pill.active {
+  background: linear-gradient(135deg, rgba(230, 194, 120, 0.26), rgba(145, 92, 32, 0.26));
+  border-color: var(--ink-gold-bright);
+  color: var(--ink-gold-bright);
+}
+
+.stage-card {
+  border-radius: 10px;
+  border: 1px solid rgba(230, 194, 120, 0.22);
+  background: rgba(21, 17, 14, 0.92);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stage-card.boss {
+  border-color: rgba(239, 92, 82, 0.65);
+  background: linear-gradient(135deg, rgba(72, 23, 20, 0.45), rgba(21, 16, 14, 0.96));
+}
+
+.stage-card.current {
+  box-shadow: 0 0 14px rgba(230, 194, 120, 0.22);
+  border-color: var(--ink-gold-bright);
+}
+
+/* ==========================================================================
+   CodexModal & Scrolls
+   ========================================================================== */
+.codex-scroll-quote {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  line-height: 1.65;
+  color: #f6dfad;
+  background: rgba(45, 34, 21, 0.65);
+  border-left: 3px solid var(--ink-gold);
+  padding: 8px 10px;
+  border-radius: 0 8px 8px 0;
+}
+
+.evo-timeline {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.evo-step-box {
+  border-radius: 8px;
+  border: 1px solid rgba(230, 194, 120, 0.24);
+  background: rgba(18, 14, 11, 0.9);
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ==========================================================================
+   Modals (Constrained to Mobile Viewport)
+   ========================================================================== */
+.gf-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(4, 3, 3, 0.82);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.gf-modal {
+  width: 100%;
+  max-width: 406px;
+  max-height: 86dvh;
+  overflow-y: auto;
+  background: linear-gradient(180deg, #1b1511 0%, #100c0a 100%);
+  border: 1px solid var(--border-gold-strong);
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.85), 0 0 24px rgba(230, 194, 120, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Round 2: 鸿蒙破壳 & 境界蜕变 Ceremonies & 今日仙缘摘要 */
+.altar-hatch-burst {
+  position: absolute;
+  inset: -16px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 225, 156, 0.85);
+  box-shadow: 0 0 36px rgba(255, 210, 110, 0.75), inset 0 0 28px rgba(239, 92, 82, 0.5);
+  animation: hatchPulseWave 0.45s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes hatchPulseWave {
+  0%, 100% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+.summon-highlight-banner {
+  border-radius: 11px;
+  padding: 9px 10px;
+  margin-bottom: 9px;
+  background:
+    radial-gradient(circle at 20% 50%, rgba(242, 169, 59, 0.28), transparent 65%),
+    linear-gradient(135deg, rgba(64, 34, 22, 0.95), rgba(24, 16, 14, 0.98));
+  border: 1px solid var(--ink-gold-bright);
+  box-shadow: 0 0 22px rgba(242, 169, 59, 0.32);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: cardRevealPop 0.4s ease backwards;
+}
+
+.gf-evo-overlay {
+  position: fixed;
+  top: 82px;
+  bottom: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 430px;
+  z-index: 28;
+  background: rgba(6, 4, 4, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.gf-evo-card {
+  width: 100%;
+  max-width: 390px;
+  max-height: 100%;
+  overflow-y: auto;
+  border-radius: 14px;
+  border: 1.5px solid var(--ink-gold-bright);
+  background:
+    radial-gradient(circle at 50% 18%, rgba(242, 169, 59, 0.22), transparent 60%),
+    linear-gradient(180deg, #211611 0%, #100b09 100%);
+  padding: 14px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.9), 0 0 32px rgba(242, 169, 59, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  text-align: center;
+  animation: cardRevealPop 0.32s ease backwards;
+}
+
+.home-destiny-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(28, 22, 18, 0.94), rgba(16, 13, 11, 0.96));
+  border: 1px solid rgba(230, 194, 120, 0.28);
+}
+
+.home-destiny-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border-radius: 7px;
+  background: rgba(12, 9, 8, 0.55);
+  border: 1px solid rgba(255, 244, 220, 0.07);
+}
+
+/* ==========================================================================
+   Round 3: 太古法宝 (Artifacts) & 洪荒秘境 (Secret Realm)
+   ========================================================================== */
+.artifact-equipped-card {
+  border-radius: 11px;
+  border: 1px solid var(--border-gold-strong);
+  background:
+    radial-gradient(circle at 12% 25%, rgba(242, 169, 59, 0.18), transparent 55%),
+    linear-gradient(135deg, rgba(35, 26, 18, 0.94), rgba(16, 12, 10, 0.98));
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.artifact-seal-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1.5px solid var(--ink-gold);
+  background: radial-gradient(circle at 50% 45%, rgba(255, 225, 156, 0.2), rgba(14, 10, 8, 0.94));
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.artifact-list-item {
+  border-radius: 9px;
+  border: 1px solid rgba(230, 194, 120, 0.2);
+  background: rgba(20, 16, 13, 0.9);
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.artifact-list-item.equipped {
+  border-color: var(--ink-gold-bright);
+  background: linear-gradient(135deg, rgba(46, 34, 20, 0.85), rgba(20, 16, 13, 0.95));
+}
+
+.realm-layer-card {
+  border-radius: 11px;
+  border: 1px solid rgba(230, 194, 120, 0.24);
+  background: rgba(18, 14, 12, 0.92);
+  padding: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.realm-nodes-grid {
+  display: grid;
+  gap: 7px;
+}
+
+.realm-nodes-grid-1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.realm-nodes-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.realm-nodes-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.realm-node-btn {
+  border-radius: 10px;
+  border: 1px solid rgba(230, 194, 120, 0.24);
+  background: rgba(25, 20, 16, 0.92);
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.realm-node-btn.unlocked:not(.completed) {
+  border-color: var(--ink-gold-bright);
+  background: linear-gradient(160deg, rgba(48, 35, 22, 0.95), rgba(22, 16, 13, 0.96));
+  box-shadow: 0 0 14px rgba(230, 194, 120, 0.22);
+}
+
+.realm-node-btn.completed {
+  border-color: rgba(63, 184, 154, 0.55);
+  background: rgba(18, 30, 26, 0.85);
+}
+
+.realm-node-btn.boss.unlocked:not(.completed) {
+  border-color: rgba(239, 92, 82, 0.78);
+  background: linear-gradient(160deg, rgba(72, 22, 20, 0.9), rgba(24, 14, 13, 0.98));
+  box-shadow: 0 0 16px rgba(239, 92, 82, 0.28);
+}
+
+/* ==========================================================================
+   Round 4: 七日仙缘签到 & 存档导出/导入
+   ========================================================================== */
+.checkin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.checkin-day-card {
+  border-radius: 10px;
+  border: 1px solid rgba(230, 194, 120, 0.22);
+  background: rgba(20, 16, 13, 0.92);
+  padding: 7px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+}
+
+.checkin-day-card.day-7 {
+  grid-column: span 3;
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 9px 12px;
+  text-align: left;
+  border-color: rgba(242, 169, 59, 0.55);
+  background: linear-gradient(135deg, rgba(54, 34, 19, 0.92), rgba(22, 16, 13, 0.96));
+}
+
+.checkin-day-card.claimed {
+  border-color: rgba(63, 184, 154, 0.55);
+  background: rgba(16, 30, 26, 0.85);
+}
+
+.checkin-day-card.next-claimable {
+  border-color: var(--ink-gold-bright);
+  box-shadow: 0 0 14px rgba(242, 169, 59, 0.32);
+}
+
+.gf-textarea {
+  width: 100%;
+  min-height: 82px;
+  border-radius: 9px;
+  border: 1px solid var(--border-gold);
+  background: rgba(10, 8, 7, 0.92);
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  padding: 8px;
+  resize: vertical;
+  word-break: break-all;
+}
+
+/* ==========================================================================
+   Round 5: 太古阵法 (Stances) & 图鉴4阶形态预览
+   ========================================================================== */
+.stance-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.stance-card-btn {
+  border-radius: 10px;
+  border: 1px solid rgba(230, 194, 120, 0.22);
+  background: rgba(20, 16, 13, 0.92);
+  padding: 8px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.stance-card-btn.active {
+  border-color: var(--ink-gold-bright);
+  background: linear-gradient(135deg, rgba(50, 36, 20, 0.9), rgba(20, 16, 13, 0.96));
+  box-shadow: 0 0 14px rgba(230, 194, 120, 0.24);
+}
+
+.codex-evo-showcase {
+  border-radius: 11px;
+  border: 1px solid var(--border-gold);
+  background:
+    radial-gradient(circle at 50% 42%, rgba(230, 194, 120, 0.15), rgba(12, 9, 8, 0.96) 72%);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  text-align: center;
+}
+
+/* ==========================================================================
+   Round 7: 世界首领伤害档位 & 法相皮肤徽章
+   ========================================================================== */
+.boss-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.boss-tier-pill {
+  border-radius: 8px;
+  border: 1px solid rgba(255, 240, 210, 0.14);
+  background: rgba(14, 11, 10, 0.84);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.boss-tier-pill.reached {
+  border-color: rgba(63, 184, 154, 0.68);
+  background: linear-gradient(135deg, rgba(24, 52, 42, 0.72), rgba(14, 18, 16, 0.92));
+}
+
+/* ==========================================================================
+   Round 8: 山海初入指引
+   ========================================================================== */
+.starter-guide-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.starter-guide-step {
+  border-radius: 9px;
+  border: 1px solid rgba(230, 194, 120, 0.24);
+  background: rgba(18, 14, 11, 0.9);
+  padding: 6px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+}
+
+.starter-guide-step.done {
+  border-color: rgba(63, 184, 154, 0.6);
+  background: rgba(16, 30, 26, 0.85);
+}
+
+/* ==========================================================================
+   Round 9: 上古合击神技 (Combo Ultimates)
+   ========================================================================== */
+.combo-ult-card {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 240, 210, 0.14);
+  background: rgba(18, 14, 12, 0.9);
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.combo-ult-card.active {
+  border-color: var(--ink-gold-bright);
+  background:
+    radial-gradient(circle at 88% 20%, rgba(242, 169, 59, 0.2), transparent 60%),
+    linear-gradient(135deg, rgba(52, 34, 18, 0.92), rgba(20, 15, 12, 0.96));
+  box-shadow: 0 0 16px rgba(242, 169, 59, 0.25);
+}
+
+/* ==========================================================================
+   Round 10: 四象符印 (4-Slot Rune Panel)
+   ========================================================================== */
+.rune-panel {
+  margin-top: 9px;
+  border-radius: 11px;
+  border: 1px solid rgba(230, 194, 120, 0.35);
+  background:
+    radial-gradient(circle at 85% 15%, rgba(63, 184, 154, 0.12), transparent 55%),
+    rgba(18, 14, 12, 0.94);
+  padding: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rune-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.rune-slot-card {
+  border-radius: 9px;
+  border: 1px dashed rgba(230, 194, 120, 0.28);
+  background: rgba(13, 10, 9, 0.88);
+  padding: 7px 8px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.rune-slot-card.equipped {
+  border-style: solid;
+  border-color: rgba(230, 194, 120, 0.45);
+  background: linear-gradient(140deg, rgba(35, 27, 20, 0.92), rgba(15, 12, 10, 0.96));
+}
+
+.rune-slot-card.selected {
+  outline: 1.5px solid var(--ink-gold-bright);
+  box-shadow: 0 0 12px rgba(255, 225, 156, 0.28);
+}
+
+.rune-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 190px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.rune-picker-item {
+  border-radius: 8px;
+  border: 1px solid rgba(230, 194, 120, 0.22);
+  background: rgba(22, 17, 14, 0.92);
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+/* ==========================================================================
+   Round 11: 山海演武台 (Arena) & 山海仙盟 (Sect Tech)
+   ========================================================================== */
+.arena-rival-card {
+  border-radius: 10px;
+  border: 1px solid rgba(230, 194, 120, 0.24);
+  background: rgba(20, 16, 13, 0.94);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.arena-rival-card.surpassed {
+  border-color: rgba(63, 184, 154, 0.5);
+  background: linear-gradient(135deg, rgba(19, 34, 29, 0.85), rgba(18, 14, 12, 0.95));
+}
+
+.sect-tech-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.sect-tech-card {
+  border-radius: 10px;
+  border: 1px solid rgba(230, 194, 120, 0.26);
+  background: rgba(20, 16, 13, 0.94);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+/* ==========================================================================
+   Round 12: 图鉴检索 & 演武勋章兑换
+   ========================================================================== */
+.gf-search-input {
+  width: 100%;
+  border-radius: 9px;
+  border: 1px solid var(--border-gold);
+  background: rgba(12, 9, 8, 0.92);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 7px 10px;
+  outline: none;
+}
+
+.gf-search-input:focus {
+  border-color: var(--ink-gold-bright);
+  box-shadow: 0 0 10px rgba(230, 194, 120, 0.22);
+}
+
+.arena-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}

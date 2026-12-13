@@ -1,0 +1,831 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowUpCircle,
+  CheckCircle2,
+  Compass,
+  Hammer,
+  Plus,
+  Shield,
+  Sparkles,
+  Trash2,
+  Wand2,
+  Zap,
+} from 'lucide-react';
+import { guofengAudio } from '../audio';
+import { renderBeastPortraitDataUrl } from '../canvas';
+import {
+  ARTIFACTS,
+  ARTIFACT_MAP,
+  BEAST_MAP,
+  BONDS,
+  COMBO_ULTS,
+  STANCES,
+  STANCE_MAP,
+} from '../data';
+import {
+  computeBeastStats,
+  computeTeamPower,
+  getActiveBonds,
+  getActiveCombos,
+  getBeastEquippedRunes,
+} from '../engine';
+import { useGameStore } from '../state/gameStore';
+import type { ArtifactDef, OwnedBeast } from '../types/game';
+import {
+  BeastCard,
+  FACTION_LABELS,
+  RARITY_COLORS,
+  formatPower,
+} from './BeastCard';
+import type { ScreenProps } from './HomeHub';
+
+export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
+  const {
+    state,
+    setFormationSlot,
+    autoBestFormation,
+    equipArtifact,
+    upgradeArtifact,
+    forgeArtifact,
+    setFormationStance,
+  } = useGameStore();
+  const [activeSlot, setActiveSlot] = useState<number>(0);
+
+  const beastByUid = useMemo(
+    () => new Map(state.beasts.map((b) => [b.uid, b])),
+    [state.beasts]
+  );
+
+  const slotBeasts = useMemo(
+    () => state.formation.map((uid) => (uid ? beastByUid.get(uid) ?? null : null)),
+    [state.formation, beastByUid]
+  );
+
+  const deployedBeasts = useMemo(
+    () => slotBeasts.filter((b): b is OwnedBeast => b !== null),
+    [slotBeasts]
+  );
+
+  const deployedUidSet = useMemo(
+    () => new Set(deployedBeasts.map((b) => b.uid)),
+    [deployedBeasts]
+  );
+
+  const activeBonds = useMemo(
+    () => getActiveBonds(deployedBeasts),
+    [deployedBeasts]
+  );
+
+  const activeBondIdSet = useMemo(
+    () => new Set(activeBonds.map((b) => b.id)),
+    [activeBonds]
+  );
+
+  const activeCombos = useMemo(
+    () => getActiveCombos(deployedBeasts),
+    [deployedBeasts]
+  );
+
+  const activeComboIdSet = useMemo(
+    () => new Set(activeCombos.map((c) => c.id)),
+    [activeCombos]
+  );
+
+  const deployedTemplateSet = useMemo(
+    () => new Set(deployedBeasts.map((b) => b.templateId)),
+    [deployedBeasts]
+  );
+
+  const equippedArtifactObj = useMemo(() => {
+    if (!state.equippedArtifactId) return null;
+    const def = ARTIFACT_MAP[state.equippedArtifactId];
+    const owned = state.artifacts.find(
+      (a) => a.artifactId === state.equippedArtifactId
+    );
+    if (!def || !owned) return null;
+    return { def, level: owned.level };
+  }, [state.equippedArtifactId, state.artifacts]);
+
+  const activeStance = useMemo(
+    () => STANCE_MAP[state.stanceId] ?? STANCE_MAP.bagua ?? STANCES[0],
+    [state.stanceId]
+  );
+
+  const teamPower = useMemo(
+    () =>
+      computeTeamPower(
+        deployedBeasts,
+        state.codexUnlocked.length,
+        equippedArtifactObj,
+        undefined,
+        activeStance,
+        { runes: state.runes, equippedRunes: state.equippedRunes },
+        state.sectTech
+      ),
+    [
+      deployedBeasts,
+      state.codexUnlocked.length,
+      equippedArtifactObj,
+      activeStance,
+      state.runes,
+      state.equippedRunes,
+      state.sectTech,
+    ]
+  );
+
+  const handleForgeArtifact = () => {
+    guofengAudio.playClick();
+    if (state.artifactEssence < 150) {
+      onNotify?.('太古灵萃不足（天工铸器需 150 灵萃）');
+      return;
+    }
+    const res = forgeArtifact();
+    if (!res) {
+      onNotify?.('铸器失败，请检查太古灵萃数量');
+      return;
+    }
+    const def = ARTIFACT_MAP[res.artifactId];
+    if (res.isNew) {
+      guofengAudio.playEvolution();
+      onNotify?.(`天工铸器出世！获得太古法宝「${def?.name ?? res.artifactId}」！`);
+    } else {
+      guofengAudio.playReward();
+      onNotify?.(`铸器淬炼成功！获得「${def?.name ?? res.artifactId}」灵器碎片！`);
+    }
+  };
+
+  const handleUpgradeArtifact = (artifactId: string) => {
+    guofengAudio.playClick();
+    const ok = upgradeArtifact(artifactId);
+    if (!ok) {
+      onNotify?.('灵石或太古灵萃不足，无法温养法宝');
+      return;
+    }
+    guofengAudio.playReward();
+    const def = ARTIFACT_MAP[artifactId];
+    onNotify?.(`「${def?.name ?? '太古法宝'}」温养升阶！`);
+  };
+
+  const formatArtifactStatSummary = (def: ArtifactDef, level: number) => {
+    const mult = 1 + Math.max(0, level - 1) * 0.15;
+    const parts: string[] = [];
+    if (def.baseStatBonus.hpPct)
+      parts.push(`血+${Math.round(def.baseStatBonus.hpPct * mult)}%`);
+    if (def.baseStatBonus.atkPct)
+      parts.push(`攻+${Math.round(def.baseStatBonus.atkPct * mult)}%`);
+    if (def.baseStatBonus.defPct)
+      parts.push(`防+${Math.round(def.baseStatBonus.defPct * mult)}%`);
+    if (def.baseStatBonus.spdFlat)
+      parts.push(`速+${Math.round(def.baseStatBonus.spdFlat * mult)}`);
+    if (def.baseStatBonus.critPct)
+      parts.push(`暴+${Math.round(def.baseStatBonus.critPct * mult)}%`);
+    return parts.join(' · ');
+  };
+
+  const sortedBeasts = useMemo(() => {
+    const codexCount = state.codexUnlocked.length;
+    return [...state.beasts].sort((a, b) => {
+      const pA = computeBeastStats(a, codexCount).power;
+      const pB = computeBeastStats(b, codexCount).power;
+      return pB - pA;
+    });
+  }, [state.beasts, state.codexUnlocked.length]);
+
+  const handleAutoBest = () => {
+    guofengAudio.playClick();
+    autoBestFormation();
+    guofengAudio.playReward();
+    onNotify?.('已按战力与前/后排定位一键最强布阵！');
+  };
+
+  const handleAssignBeast = (uid: string) => {
+    guofengAudio.playClick();
+    setFormationSlot(activeSlot, uid);
+    const nextEmpty = state.formation.findIndex(
+      (id, idx) => idx !== activeSlot && id === null
+    );
+    if (nextEmpty >= 0) {
+      setActiveSlot(nextEmpty);
+    }
+    const tpl = BEAST_MAP[beastByUid.get(uid)?.templateId ?? ''];
+    onNotify?.(
+      `已将 ${tpl?.name ?? '异兽'} 调遣至${activeSlot < 2 ? '前排' : '后排'} ${activeSlot + 1} 号位`
+    );
+  };
+
+  const renderSlot = (slotIdx: number, rowLabel: string) => {
+    const beast = slotBeasts[slotIdx];
+    const tpl = beast ? BEAST_MAP[beast.templateId] : undefined;
+    const isSelected = activeSlot === slotIdx;
+    const portrait =
+      beast && tpl
+        ? renderBeastPortraitDataUrl(
+            tpl,
+            beast.evolution,
+            120,
+            beast.skin ?? 'classic'
+          )
+        : '';
+    const stats = beast
+      ? computeBeastStats(
+          beast,
+          state.codexUnlocked.length,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          getBeastEquippedRunes(beast.uid, state.runes, state.equippedRunes),
+          state.sectTech
+        )
+      : null;
+
+    return (
+      <div
+        key={slotIdx}
+        role="button"
+        tabIndex={0}
+        className={`formation-slot ${beast ? 'filled' : ''} ${
+          isSelected ? 'active-slot' : ''
+        }`}
+        data-testid={`formation-slot-${slotIdx}`}
+        onClick={() => {
+          guofengAudio.playClick();
+          setActiveSlot(slotIdx);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setActiveSlot(slotIdx);
+          }
+        }}
+      >
+        {beast && tpl && stats ? (
+          <>
+            <img
+              src={portrait}
+              alt={tpl.name}
+              style={{ width: 52, height: 52, objectFit: 'contain' }}
+            />
+            <div
+              style={{
+                fontFamily: 'var(--font-serif)',
+                fontSize: 11,
+                fontWeight: 700,
+                color: 'var(--text-primary)',
+                maxWidth: '100%',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {tpl.name}
+            </div>
+            <div style={{ fontSize: 9, color: RARITY_COLORS[tpl.rarity].color }}>
+              {FACTION_LABELS[tpl.faction]} · {formatPower(stats.power)}
+            </div>
+            {deployedBeasts.length > 1 && (
+              <button
+                type="button"
+                className="gf-btn gf-btn-sm gf-btn-ghost"
+                style={{ padding: '2px 6px', fontSize: 9, marginTop: 1 }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  guofengAudio.playClick();
+                  setFormationSlot(slotIdx, null);
+                }}
+              >
+                <Trash2 size={9} />
+                下阵
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <Plus size={18} color="var(--ink-gold)" />
+            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+              {rowLabel} {slotIdx + 1}位
+            </span>
+            <span style={{ fontSize: 9, color: 'var(--text-muted)' }}>
+              点击选位
+            </span>
+          </>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="screen-stack" data-testid="screen-formation">
+      {/* Header + Auto Best */}
+      <section className="gf-panel">
+        <div className="gf-panel-header" style={{ marginBottom: 6 }}>
+          <div>
+            <h2
+              className="guofeng-title"
+              style={{ fontSize: 16, color: 'var(--ink-gold-bright)' }}
+            >
+              五兽山海战阵
+            </h2>
+            <div className="gf-muted">
+              当前出战 {deployedBeasts.length}/5 · 阵营战力{' '}
+              <strong style={{ color: 'var(--ink-gold-bright)' }}>
+                {formatPower(teamPower)}
+              </strong>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="gf-btn gf-btn-gold"
+            data-testid="btn-auto-formation"
+            onClick={handleAutoBest}
+          >
+            <Wand2 size={14} />
+            一键最强布阵
+          </button>
+        </div>
+
+        {/* 5-Slot Formation Arena */}
+        <div className="formation-arena">
+          <div className="formation-row-label">
+            <span>
+              <Shield size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />
+              前排承伤位（优先承伤：坦/战）
+            </span>
+            <span className="gf-muted">
+              当前选中：{activeSlot < 2 ? '前排' : '后排'} {activeSlot + 1}号位
+            </span>
+          </div>
+          <div className="formation-row-front">
+            {renderSlot(0, '前排')}
+            {renderSlot(1, '前排')}
+          </div>
+
+          <div className="formation-row-label" style={{ marginTop: 2 }}>
+            <span>
+              <Zap size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />
+              后排输出/辅助位（法/刺/辅）
+            </span>
+          </div>
+          <div className="formation-row-back">
+            {renderSlot(2, '后排')}
+            {renderSlot(3, '后排')}
+            {renderSlot(4, '后排')}
+          </div>
+        </div>
+      </section>
+
+      {/* 太古阵法 (4 Battle Stances) */}
+      <section className="gf-panel" data-testid="stances-panel">
+        <div className="gf-panel-header">
+          <div>
+            <h3 className="gf-section-title">太古阵法</h3>
+            <div className="gf-muted">
+              当前激活：<strong style={{ color: 'var(--ink-gold-bright)' }}>{activeStance?.name}</strong>（{activeStance?.subtitle}）
+            </div>
+          </div>
+        </div>
+
+        <div className="stance-grid-2">
+          {STANCES.map((stance) => {
+            const isSelected = state.stanceId === stance.id;
+            return (
+              <button
+                key={stance.id}
+                type="button"
+                className={`stance-card-btn ${isSelected ? 'active' : ''}`}
+                data-testid={`stance-${stance.id}`}
+                onClick={() => {
+                  guofengAudio.playStanceSwitch();
+                  setFormationStance(stance.id);
+                  onNotify?.(`切换战阵为「${stance.name}」`);
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 4,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontFamily: 'var(--font-serif)',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: isSelected
+                        ? 'var(--ink-gold-bright)'
+                        : 'var(--text-primary)',
+                    }}
+                  >
+                    {stance.name}
+                  </span>
+                  {isSelected && (
+                    <span
+                      className="gf-badge"
+                      style={{
+                        background: 'rgba(230,194,120,0.24)',
+                        color: 'var(--ink-gold-bright)',
+                      }}
+                    >
+                      启用
+                    </span>
+                  )}
+                </div>
+                <div className="gf-muted" style={{ fontSize: 10 }}>
+                  {stance.subtitle}
+                </div>
+                <div style={{ fontSize: 10, color: '#6ce3c4', lineHeight: 1.35 }}>
+                  {stance.description}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 太古法宝·镇阵灵器 */}
+      <section className="gf-panel" data-testid="artifacts-panel">
+        <div className="gf-panel-header">
+          <div>
+            <h3 className="gf-section-title">太古法宝·镇阵灵器</h3>
+            <div className="gf-muted">
+              太古灵萃：<strong style={{ color: '#6ce3c4' }}>{state.artifactEssence}</strong> · 已收集 {state.artifacts.length}/{ARTIFACTS.length}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="gf-btn gf-btn-sm gf-btn-gold"
+            data-testid="btn-forge-artifact"
+            onClick={handleForgeArtifact}
+          >
+            <Hammer size={12} />
+            天工铸器 (150萃)
+          </button>
+        </div>
+
+        {equippedArtifactObj ? (
+          <div className="artifact-equipped-card" data-testid="equipped-artifact-card">
+            <div
+              className="artifact-seal-icon"
+              style={{ borderColor: equippedArtifactObj.def.visualColor }}
+            >
+              <Sparkles size={20} color={equippedArtifactObj.def.visualColor} />
+            </div>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                <span
+                  className="gf-badge"
+                  style={{
+                    background: RARITY_COLORS[equippedArtifactObj.def.rarity].bg,
+                    color: '#fff',
+                  }}
+                >
+                  {equippedArtifactObj.def.rarity}
+                </span>
+                <span
+                  style={{
+                    fontFamily: 'var(--font-serif)',
+                    fontSize: 14,
+                    fontWeight: 700,
+                    color: 'var(--ink-gold-bright)',
+                  }}
+                >
+                  {equippedArtifactObj.def.name} Lv.{equippedArtifactObj.level}
+                </span>
+              </div>
+              <div className="gf-muted" style={{ marginTop: 2 }}>
+                {equippedArtifactObj.def.description}（当前效应 +
+                {equippedArtifactObj.def.effectBaseValue +
+                  equippedArtifactObj.def.effectPerLevel *
+                    (equippedArtifactObj.level - 1)}
+                {equippedArtifactObj.def.passiveKind === 'team_rage_start'
+                  ? '怒气'
+                  : '%'}
+                ）
+              </div>
+              <div style={{ fontSize: 10, color: '#6ce3c4', marginTop: 2 }}>
+                全队加成：{formatArtifactStatSummary(equippedArtifactObj.def, equippedArtifactObj.level)}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="gf-muted" style={{ marginBottom: 8 }}>
+            暂未佩戴镇阵法宝，点击下方已拥有灵器即可佩戴。
+          </div>
+        )}
+
+        <div className="screen-stack" style={{ gap: 6 }}>
+          {state.artifacts.map((owned) => {
+            const def = ARTIFACT_MAP[owned.artifactId];
+            if (!def) return null;
+            const isEquipped = state.equippedArtifactId === owned.artifactId;
+            const isMaxLevel = owned.level >= 20;
+            const upgradeEssence = 80 * owned.level;
+            const upgradeStones = 400 * owned.level;
+
+            return (
+              <div
+                key={owned.artifactId}
+                className={`artifact-list-item ${isEquipped ? 'equipped' : ''}`}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                      <span
+                        className="gf-badge"
+                        style={{
+                          background: RARITY_COLORS[def.rarity].bg,
+                          color: '#fff',
+                        }}
+                      >
+                        {def.rarity}
+                      </span>
+                      <span
+                        style={{
+                          fontFamily: 'var(--font-serif)',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        {def.name}
+                      </span>
+                      <span className="gf-muted">
+                        Lv.{owned.level} · 碎片 {owned.shards}
+                      </span>
+                    </div>
+                    <div className="gf-muted" style={{ marginTop: 2 }}>
+                      {def.title} · {formatArtifactStatSummary(def, owned.level)}
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    className={`gf-btn gf-btn-sm ${
+                      isEquipped ? 'gf-btn-ghost' : 'gf-btn-jade'
+                    }`}
+                    style={{ flex: 1 }}
+                    data-testid={`btn-equip-artifact-${owned.artifactId}`}
+                    onClick={() => {
+                      guofengAudio.playClick();
+                      equipArtifact(isEquipped ? null : owned.artifactId);
+                      onNotify?.(
+                        isEquipped
+                          ? `已卸下「${def.name}」`
+                          : `已佩戴镇阵法宝「${def.name}」`
+                      );
+                    }}
+                  >
+                    {isEquipped ? '卸下法宝' : '佩戴镇阵'}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="gf-btn gf-btn-sm gf-btn-gold"
+                    style={{ flex: 1 }}
+                    disabled={isMaxLevel}
+                    data-testid={`btn-upgrade-artifact-${owned.artifactId}`}
+                    onClick={() => handleUpgradeArtifact(owned.artifactId)}
+                  >
+                    <ArrowUpCircle size={12} />
+                    {isMaxLevel
+                      ? '已满级'
+                      : `温养 (${upgradeEssence}萃/${upgradeStones}石)`}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 上古合击神技 (Combo Ultimates) */}
+      <section className="gf-panel" data-testid="combo-ults-panel">
+        <div className="gf-panel-header">
+          <h3 className="gf-section-title">
+            上古合击神技 ({activeCombos.length}/{COMBO_ULTS.length} 已激活)
+          </h3>
+        </div>
+
+        <div className="screen-stack" style={{ gap: 6 }}>
+          {[...COMBO_ULTS]
+            .sort((a, b) => {
+              const aAct = activeComboIdSet.has(a.id) ? 1 : 0;
+              const bAct = activeComboIdSet.has(b.id) ? 1 : 0;
+              return bAct - aAct;
+            })
+            .map((combo) => {
+              const isActive = activeComboIdSet.has(combo.id);
+              return (
+                <div
+                  key={combo.id}
+                  className={`combo-ult-card ${isActive ? 'active' : ''}`}
+                  data-testid={`combo-card-${combo.id}`}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 6,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+                      <Zap
+                        size={13}
+                        color={isActive ? '#ffe19c' : 'var(--text-muted)'}
+                      />
+                      <span
+                        style={{
+                          fontFamily: 'var(--font-serif)',
+                          fontSize: 13,
+                          fontWeight: 700,
+                          color: isActive
+                            ? 'var(--ink-gold-bright)'
+                            : 'var(--text-secondary)',
+                        }}
+                      >
+                        {combo.name}
+                      </span>
+                      <span className="gf-muted">· {combo.title}</span>
+                    </div>
+
+                    <span
+                      className="gf-badge"
+                      style={{
+                        background: isActive
+                          ? 'rgba(242,169,59,0.28)'
+                          : 'rgba(255,255,255,0.06)',
+                        color: isActive
+                          ? 'var(--ink-gold-bright)'
+                          : 'var(--text-muted)',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {isActive ? '已激活' : '未齐阵'}
+                    </span>
+                  </div>
+
+                  <div className="gf-pill-row">
+                    {combo.requiredBeastIds.map((tplId) => {
+                      const tpl = BEAST_MAP[tplId];
+                      const hasDeployed = deployedTemplateSet.has(tplId);
+                      return (
+                        <span
+                          key={tplId}
+                          className="gf-badge"
+                          style={{
+                            background: hasDeployed
+                              ? 'rgba(63,184,154,0.2)'
+                              : 'rgba(14,11,9,0.85)',
+                            border: `1px solid ${
+                              hasDeployed
+                                ? 'rgba(63,184,154,0.55)'
+                                : 'rgba(255,240,210,0.14)'
+                            }`,
+                            color: hasDeployed
+                              ? 'var(--ink-jade-bright)'
+                              : 'var(--text-muted)',
+                          }}
+                        >
+                          {hasDeployed ? '✓ ' : ''}
+                          {tpl?.name ?? tplId}
+                        </span>
+                      );
+                    })}
+                  </div>
+
+                  <div className="gf-muted">{combo.description}</div>
+                </div>
+              );
+            })}
+        </div>
+      </section>
+
+      {/* Active Bonds & Faction Aura */}
+      <section className="gf-panel" data-testid="bonds-panel">
+        <div className="gf-panel-header">
+          <h3 className="gf-section-title">
+            阵营光环与上古羁绊 ({activeBonds.length} 已激活)
+          </h3>
+        </div>
+
+        <div className="screen-stack" style={{ gap: 6 }}>
+          {BONDS.map((bond) => {
+            const isActive = activeBondIdSet.has(bond.id);
+            const bonusParts: string[] = [];
+            if (bond.bonuses.hpPct) bonusParts.push(`血+${bond.bonuses.hpPct}%`);
+            if (bond.bonuses.atkPct) bonusParts.push(`攻+${bond.bonuses.atkPct}%`);
+            if (bond.bonuses.defPct) bonusParts.push(`防+${bond.bonuses.defPct}%`);
+            if (bond.bonuses.spdFlat) bonusParts.push(`速+${bond.bonuses.spdFlat}`);
+            if (bond.bonuses.critPct) bonusParts.push(`暴+${bond.bonuses.critPct}%`);
+
+            return (
+              <div
+                key={bond.id}
+                className={`bond-card ${isActive ? 'active' : ''}`}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: isActive
+                        ? 'var(--ink-jade-bright)'
+                        : 'var(--text-secondary)',
+                    }}
+                  >
+                    {isActive ? (
+                      <CheckCircle2 size={13} color="var(--ink-jade-bright)" />
+                    ) : (
+                      <Sparkles size={12} color="var(--text-muted)" />
+                    )}
+                    <span>{bond.name}</span>
+                  </div>
+                  <div className="gf-muted">{bond.description}</div>
+                </div>
+
+                <span
+                  className="gf-badge"
+                  style={{
+                    background: isActive
+                      ? 'rgba(63,184,154,0.22)'
+                      : 'rgba(255,255,255,0.06)',
+                    color: isActive
+                      ? 'var(--ink-jade-bright)'
+                      : 'var(--text-muted)',
+                    flexShrink: 0,
+                  }}
+                >
+                  {bonusParts.join(' ')}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Faction Restraint Guide */}
+      <section className="gf-panel">
+        <div className="gf-panel-header" style={{ marginBottom: 4 }}>
+          <h3 className="gf-section-title">
+            <Compass size={13} /> 五域五行克制法则
+          </h3>
+        </div>
+        <div className="gf-subtext" style={{ fontSize: 11 }}>
+          <strong style={{ color: '#6ce3c4' }}>四海</strong> 克{' '}
+          <strong style={{ color: '#ff8a7a' }}>八荒</strong> →{' '}
+          <strong style={{ color: '#ffcb6b' }}>九州</strong> →{' '}
+          <strong style={{ color: '#d09bff' }}>太古</strong> →{' '}
+          <strong style={{ color: '#6ce3c4' }}>四海</strong>（克制增伤{' '}
+          <strong style={{ color: 'var(--ink-gold-bright)' }}>+20%</strong>
+          ）；<strong style={{ color: '#f2a93b' }}>混沌</strong> 独立太虚，无克亦不被克。
+        </div>
+      </section>
+
+      {/* Candidate Beast Picker */}
+      <section className="gf-panel">
+        <div className="gf-panel-header">
+          <h3 className="gf-section-title">
+            选择异兽上阵至 {activeSlot < 2 ? '前排' : '后排'} {activeSlot + 1}号位
+          </h3>
+        </div>
+
+        <div className="beast-grid-3">
+          {sortedBeasts.map((beast) => (
+            <BeastCard
+              key={beast.uid}
+              beast={beast}
+              codexCount={state.codexUnlocked.length}
+              equippedRunes={getBeastEquippedRunes(
+                beast.uid,
+                state.runes,
+                state.equippedRunes
+              )}
+              sectTech={state.sectTech}
+              deployed={deployedUidSet.has(beast.uid)}
+              selected={slotBeasts[activeSlot]?.uid === beast.uid}
+              onClick={() => handleAssignBeast(beast.uid)}
+            />
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+};

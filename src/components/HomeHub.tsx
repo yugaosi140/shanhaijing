@@ -1,0 +1,1237 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  BookOpen,
+  CalendarCheck,
+  CheckCircle2,
+  Compass,
+  Copy,
+  Crown,
+  Download,
+  Flame,
+  Gift,
+  LayoutGrid,
+  Save,
+  ShieldCheck,
+  Sparkles,
+  Swords,
+  TowerControl,
+  X,
+  Zap,
+} from 'lucide-react';
+import { guofengAudio } from '../audio';
+import { renderBeastPortraitDataUrl } from '../canvas';
+import {
+  ADVENTURE_EVENTS,
+  BEASTS,
+  BEAST_MAP,
+  CHAPTER_STAGES,
+  QUESTS,
+  SECT_TECH_META,
+} from '../data';
+import {
+  computeBeastStats,
+  computeTeamPower,
+  getActiveBonds,
+  getBeastEquippedRunes,
+} from '../engine';
+import {
+  DAILY_CHECKIN_REWARDS,
+  getQuestProgress,
+  getTodayDateString,
+} from '../state/gameActions';
+import { useGameStore } from '../state/gameStore';
+import type {
+  AdventureEvent,
+  BeastRole,
+  ChapterStage,
+  OwnedBeast,
+  SectTechState,
+} from '../types/game';
+import {
+  EVO_STAGE_LABELS,
+  FACTION_LABELS,
+  RARITY_COLORS,
+  formatPower,
+} from './BeastCard';
+
+export interface ScreenProps {
+  onStartBattle?: (config: {
+    mode: 'stage' | 'tower' | 'boss' | 'realm' | 'arena';
+    stage?: ChapterStage;
+    title: string;
+    realmNodeId?: string;
+    arenaRivalId?: string;
+  }) => void;
+  onNotify?: (msg: string) => void;
+}
+
+const ROLE_LABELS: Record<BeastRole, string> = {
+  tank: '镇岳·坦',
+  warrior: '破军·战',
+  mage: '焚天·法',
+  assassin: '幽影·刺',
+  support: '济世·辅',
+};
+
+export const HomeHub: React.FC<ScreenProps> = ({
+  onStartBattle,
+  onNotify,
+}) => {
+  const {
+    state,
+    setActiveTab,
+    getPendingIdleRewards,
+    claimIdleRewards,
+    claimAdventureChoice,
+    claimDailyCheckIn,
+    exportSaveCode,
+    importSaveCode,
+    claimFastIdle,
+    praySect,
+    upgradeSectTech,
+  } = useGameStore();
+
+  const [pendingIdle, setPendingIdle] = useState(() =>
+    getPendingIdleRewards()
+  );
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [guideDismissed, setGuideDismissed] = useState(false);
+  const [adventureModalOpen, setAdventureModalOpen] = useState(false);
+  const [checkInModalOpen, setCheckInModalOpen] = useState(false);
+  const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [sectModalOpen, setSectModalOpen] = useState(false);
+  const [saveCodeInput, setSaveCodeInput] = useState('');
+
+  useEffect(() => {
+    setNowMs(Date.now());
+    setPendingIdle(getPendingIdleRewards());
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+      setPendingIdle(getPendingIdleRewards());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [getPendingIdleRewards, state.lastIdleClaimAt, state.currentStageIndex]);
+
+  const elapsedSecondsTotal = Math.max(
+    0,
+    Math.floor((nowMs - state.lastIdleClaimAt) / 1000)
+  );
+  const idleMinutesDisplay = Math.min(720, Math.floor(elapsedSecondsTotal / 60));
+  const idleSecondsDisplay =
+    idleMinutesDisplay >= 720 ? 0 : elapsedSecondsTotal % 60;
+
+  const starterSteps = useMemo(
+    () => [
+      {
+        id: 'summon',
+        label: '1. 祭坛孵蛋',
+        done: state.totalSummons > 0,
+        tab: 'summon' as const,
+      },
+      {
+        id: 'devour',
+        label: '2. 吞噬进化',
+        done: state.totalDevours > 0,
+        tab: 'beasts' as const,
+      },
+      {
+        id: 'battle',
+        label: '3. 出征破关',
+        done: state.totalBattlesWon > 0,
+        tab: 'dungeon' as const,
+      },
+    ],
+    [state.totalSummons, state.totalDevours, state.totalBattlesWon]
+  );
+  const starterDoneCount = starterSteps.filter((s) => s.done).length;
+
+  const deployedBeasts = useMemo(() => {
+    const map = new Map(state.beasts.map((b) => [b.uid, b]));
+    const list: OwnedBeast[] = [];
+    for (const uid of state.formation) {
+      if (!uid) continue;
+      const found = map.get(uid);
+      if (found) list.push(found);
+    }
+    return list;
+  }, [state.beasts, state.formation]);
+
+  const leaderBeast = useMemo(() => {
+    const slot0Uid = state.formation[0];
+    if (slot0Uid) {
+      const slot0Beast = state.beasts.find((b) => b.uid === slot0Uid);
+      if (slot0Beast) return slot0Beast;
+    }
+    const pool = deployedBeasts.length > 0 ? deployedBeasts : state.beasts;
+    if (pool.length === 0) return null;
+    let best = pool[0];
+    let bestPow = computeBeastStats(best, state.codexUnlocked.length).power;
+    for (let i = 1; i < pool.length; i++) {
+      const p = computeBeastStats(pool[i], state.codexUnlocked.length).power;
+      if (p > bestPow) {
+        best = pool[i];
+        bestPow = p;
+      }
+    }
+    return best;
+  }, [state.formation, deployedBeasts, state.beasts, state.codexUnlocked.length]);
+
+  const leaderTemplate = leaderBeast
+    ? BEAST_MAP[leaderBeast.templateId]
+    : undefined;
+
+  const leaderStats = useMemo(() => {
+    if (!leaderBeast) return null;
+    return computeBeastStats(
+      leaderBeast,
+      state.codexUnlocked.length,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      getBeastEquippedRunes(leaderBeast.uid, state.runes, state.equippedRunes),
+      state.sectTech
+    );
+  }, [leaderBeast, state.codexUnlocked.length, state.runes, state.equippedRunes, state.sectTech]);
+
+  const leaderPortrait = useMemo(() => {
+    if (!leaderTemplate || !leaderBeast) return '';
+    return renderBeastPortraitDataUrl(
+      leaderTemplate,
+      leaderBeast.evolution,
+      200,
+      leaderBeast.skin ?? 'classic'
+    );
+  }, [leaderTemplate, leaderBeast]);
+
+  const teamPower = useMemo(
+    () =>
+      computeTeamPower(
+        deployedBeasts,
+        state.codexUnlocked.length,
+        undefined,
+        undefined,
+        undefined,
+        { runes: state.runes, equippedRunes: state.equippedRunes },
+        state.sectTech
+      ),
+    [
+      deployedBeasts,
+      state.codexUnlocked.length,
+      state.runes,
+      state.equippedRunes,
+      state.sectTech,
+    ]
+  );
+
+  const activeBonds = useMemo(
+    () => getActiveBonds(deployedBeasts),
+    [deployedBeasts]
+  );
+
+  const questSummary = useMemo(() => {
+    const claimedSet = new Set(state.claimedQuestIds);
+    let claimable = 0;
+    for (const q of QUESTS) {
+      if (!claimedSet.has(q.id) && getQuestProgress(state, q.metric) >= q.target) {
+        claimable += 1;
+      }
+    }
+    return {
+      claimed: state.claimedQuestIds.length,
+      total: QUESTS.length,
+      claimable,
+    };
+  }, [state]);
+
+  const currentStage =
+    CHAPTER_STAGES[
+      Math.min(state.currentStageIndex, Math.max(0, CHAPTER_STAGES.length - 1))
+    ] ?? CHAPTER_STAGES[0];
+
+  const availableAdventure: AdventureEvent | null = useMemo(() => {
+    const doneSet = new Set(state.completedAdventureIds);
+    return ADVENTURE_EVENTS.find((ev) => !doneSet.has(ev.id)) ?? null;
+  }, [state.completedAdventureIds]);
+
+  const handleClaimIdle = () => {
+    guofengAudio.playClick();
+    const claimed = claimIdleRewards();
+    setPendingIdle(getPendingIdleRewards());
+    if (claimed.minutes <= 0 && claimed.spiritStones <= 0) {
+      onNotify?.('灵脉刚刚汇聚，请稍后再来收取挂机灵气');
+      return;
+    }
+    guofengAudio.playReward();
+    onNotify?.(
+      `收取挂机收益：灵石+${claimed.spiritStones} · 修为丹+${claimed.beastExp}`
+    );
+  };
+
+  const handleFastIdle = () => {
+    guofengAudio.playClick();
+    const res = claimFastIdle();
+    if (!res) {
+      onNotify?.('仙玉不足（灵脉加速需 50 仙玉）');
+      return;
+    }
+    guofengAudio.playReward();
+    onNotify?.(
+      `灵脉加速 (+2小时) 成功：灵石+${res.spiritStones} · 修为+${res.beastExp}${
+        res.costJade > 0 ? `（消耗${res.costJade}仙玉）` : '（今日首免）'
+      }`
+    );
+  };
+
+  const handleQuickChallenge = () => {
+    if (!currentStage) return;
+    guofengAudio.playClick();
+    onStartBattle?.({
+      mode: 'stage',
+      stage: currentStage,
+      title: `${currentStage.chapterName} · ${currentStage.name}`,
+    });
+  };
+
+  const handleAdventureChoice = (eventId: string, choiceIndex: number) => {
+    guofengAudio.playClick();
+    const reward = claimAdventureChoice(eventId, choiceIndex);
+    if (!reward) {
+      onNotify?.('该奇遇已完成');
+      return;
+    }
+    guofengAudio.playReward();
+    const parts: string[] = [];
+    if (reward.spiritStones) parts.push(`灵石+${reward.spiritStones}`);
+    if (reward.jade) parts.push(`仙玉+${reward.jade}`);
+    if (reward.eggs) parts.push(`异兽蛋+${reward.eggs}`);
+    if (reward.beastExp) parts.push(`修为+${reward.beastExp}`);
+    if (reward.summonedBeast) {
+      const tpl = BEAST_MAP[reward.summonedBeast.templateId];
+      parts.push(`结缘异兽「${tpl?.name ?? '神兽'}」`);
+    }
+    onNotify?.(
+      parts.length > 0 ? `奇遇收获：${parts.join(' · ')}` : '大荒奇遇已完成'
+    );
+    setAdventureModalOpen(false);
+  };
+
+  const todayStr = getTodayDateString();
+  const canClaimCheckInToday =
+    state.checkInDaysClaimed < 7 && state.lastCheckInDate !== todayStr;
+
+  const handleClaimCheckIn = () => {
+    guofengAudio.playClick();
+    const res = claimDailyCheckIn();
+    if (!res) {
+      onNotify?.(
+        state.checkInDaysClaimed >= 7
+          ? '七日仙缘豪礼已全部领取完毕'
+          : '今日已完成仙缘签到，明日再来'
+      );
+      return;
+    }
+    guofengAudio.playCheckIn();
+    onNotify?.(res.rewardText);
+  };
+
+  const handleOpenSaveModal = () => {
+    guofengAudio.playClick();
+    setSaveCodeInput(exportSaveCode());
+    setSaveModalOpen(true);
+  };
+
+  const handleCopySave = async () => {
+    guofengAudio.playClick();
+    const code = exportSaveCode();
+    setSaveCodeInput(code);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(code);
+      }
+      guofengAudio.playReward();
+      onNotify?.('存档码已生成并复制到剪贴板！');
+    } catch {
+      onNotify?.('存档码已生成，可手动全选复制');
+    }
+  };
+
+  const handleImportSave = () => {
+    guofengAudio.playClick();
+    const trimmed = saveCodeInput.trim();
+    if (!trimmed) {
+      onNotify?.('请先粘贴有效的山海存档码');
+      return;
+    }
+    const ok = importSaveCode(trimmed);
+    if (!ok) {
+      onNotify?.('存档码格式无效或已损坏');
+      return;
+    }
+    guofengAudio.playReward();
+    onNotify?.('存档导入成功，欢迎重返山海大荒！');
+    setSaveModalOpen(false);
+  };
+
+  const leaderEvo = leaderBeast && leaderTemplate
+    ? leaderTemplate.evolutions.find((e) => e.stage === leaderBeast.evolution) ??
+      leaderTemplate.evolutions[0]
+    : undefined;
+
+  return (
+    <div className="screen-stack" data-testid="screen-home">
+      {/* Showcase Leader Hero */}
+      <section className="home-hero">
+        <div className="home-hero-bagua" />
+        <div className="home-hero-grid">
+          <button
+            type="button"
+            className="home-leader-stage"
+            data-testid="btn-leader-portrait"
+            onClick={() => {
+              guofengAudio.playClick();
+              setActiveTab('beasts');
+            }}
+            title="前往异兽录培养主将"
+          >
+            {leaderPortrait ? (
+              <img
+                src={leaderPortrait}
+                alt={leaderEvo?.name ?? leaderTemplate?.name ?? '镇山神兽'}
+                className="home-leader-img"
+              />
+            ) : (
+              <Sparkles size={40} color="var(--ink-gold)" />
+            )}
+          </button>
+
+          <div className="home-leader-info">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+              {leaderTemplate && (
+                <span
+                  className="gf-badge"
+                  style={{
+                    background: RARITY_COLORS[leaderTemplate.rarity].bg,
+                    color: '#fff',
+                  }}
+                >
+                  {leaderTemplate.rarity}
+                </span>
+              )}
+              {leaderTemplate && (
+                <span
+                  className="gf-badge"
+                  style={{
+                    background: 'rgba(230, 194, 120, 0.16)',
+                    color: 'var(--ink-gold-bright)',
+                    border: '1px solid var(--border-gold)',
+                  }}
+                >
+                  {FACTION_LABELS[leaderTemplate.faction]} · {ROLE_LABELS[leaderTemplate.role]}
+                </span>
+              )}
+              {leaderBeast && (
+                <span
+                  className="gf-badge"
+                  style={{
+                    background: 'rgba(242, 169, 59, 0.22)',
+                    color: '#ffd788',
+                    border: '1px solid rgba(242, 169, 59, 0.48)',
+                  }}
+                >
+                  ✦ {EVO_STAGE_LABELS[leaderBeast.evolution]}
+                </span>
+              )}
+              <span
+                className="gf-badge"
+                style={{
+                  background: 'rgba(63, 184, 154, 0.18)',
+                  color: '#6ce3c4',
+                  border: '1px solid rgba(63, 184, 154, 0.45)',
+                }}
+              >
+                羁绊 ×{activeBonds.length}
+              </span>
+            </div>
+
+            <h2
+              className="guofeng-title"
+              style={{ fontSize: 17, color: 'var(--ink-gold-bright)' }}
+            >
+              {leaderEvo?.name ?? leaderTemplate?.name ?? '山海守护兽'}
+            </h2>
+            <div className="gf-muted">
+              {leaderEvo?.title ?? leaderTemplate?.title ?? '太古灵脉镇守'} ·{' '}
+              {leaderBeast ? `Lv.${leaderBeast.level} (${EVO_STAGE_LABELS[leaderBeast.evolution]})` : ''}
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 6,
+                marginTop: 2,
+              }}
+            >
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#ffe19c' }}>
+                主将战力 {leaderStats ? formatPower(leaderStats.power) : 0}
+              </span>
+              <button
+                type="button"
+                className="gf-btn gf-btn-sm gf-btn-ghost"
+                onClick={() => {
+                  guofengAudio.playClick();
+                  setActiveTab('beasts');
+                }}
+              >
+                培养
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 今日仙缘进度摘要 */}
+      <section className="home-destiny-strip" data-testid="home-destiny-strip">
+        <button
+          type="button"
+          className="home-destiny-cell"
+          onClick={() => {
+            guofengAudio.playClick();
+            setActiveTab('codex');
+          }}
+        >
+          <span className="gf-muted" style={{ fontSize: 10 }}>今日仙缘</span>
+          <span style={{ fontSize: 12, fontWeight: 700, color: questSummary.claimable > 0 ? '#ffe19c' : 'var(--text-primary)' }}>
+            {questSummary.claimed}/{questSummary.total}
+            {questSummary.claimable > 0 ? ` · 可领${questSummary.claimable}` : ''}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="home-destiny-cell"
+          onClick={() => {
+            guofengAudio.playClick();
+            setActiveTab('dungeon');
+          }}
+        >
+          <span className="gf-muted" style={{ fontSize: 10 }}>山海征途</span>
+          <span style={{ fontSize: 12, fontWeight: 700, color: '#6ce3c4' }}>
+            {state.clearedStageIds.length}/{CHAPTER_STAGES.length} 关
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="home-destiny-cell"
+          onClick={() => {
+            guofengAudio.playClick();
+            setActiveTab('formation');
+          }}
+        >
+          <span className="gf-muted" style={{ fontSize: 10 }}>激活羁绊</span>
+          <span style={{ fontSize: 12, fontWeight: 700, color: '#d09bff' }}>
+            {activeBonds.length} 重共鸣
+          </span>
+        </button>
+      </section>
+
+      {/* 七日仙缘签到 & 山海仙盟 & 存档码 */}
+      <section
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+          gap: 6,
+        }}
+      >
+        <button
+          type="button"
+          className={`gf-btn gf-btn-sm ${canClaimCheckInToday ? 'gf-btn-gold' : 'gf-btn-ghost'}`}
+          data-testid="btn-daily-checkin"
+          onClick={() => {
+            guofengAudio.playClick();
+            setCheckInModalOpen(true);
+          }}
+        >
+          <CalendarCheck size={13} />
+          签到 ({state.checkInDaysClaimed}/7)
+        </button>
+
+        <button
+          type="button"
+          className={`gf-btn gf-btn-sm ${state.sectPrayedDate !== todayStr ? 'gf-btn-jade' : 'gf-btn-ghost'}`}
+          data-testid="btn-sect-modal"
+          onClick={() => {
+            guofengAudio.playClick();
+            setSectModalOpen(true);
+          }}
+        >
+          <ShieldCheck size={13} />
+          山海仙盟
+        </button>
+
+        <button
+          type="button"
+          className="gf-btn gf-btn-sm gf-btn-ghost"
+          data-testid="btn-save-modal"
+          onClick={handleOpenSaveModal}
+        >
+          <Save size={13} />
+          存档码
+        </button>
+      </section>
+
+      {/* Live Idle Rewards Chest */}
+      <section className="home-idle-box">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <div
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 10,
+              background: 'linear-gradient(135deg, rgba(243,205,122,0.28), rgba(201,64,56,0.28))',
+              border: '1px solid var(--ink-gold)',
+              display: 'grid',
+              placeItems: 'center',
+              flexShrink: 0,
+              animation: pendingIdle.minutes > 0 ? 'shanhaiPulse 2.4s infinite' : undefined,
+            }}
+          >
+            <Gift size={20} color="var(--ink-gold-bright)" />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-gold-bright)' }}>
+              山海灵脉挂机宝箱
+            </div>
+            <div className="gf-muted">
+              已累积 {idleMinutesDisplay} 分 {idleSecondsDisplay} 秒 · 灵石+{pendingIdle.spiritStones} · 修为+{pendingIdle.beastExp}
+            </div>
+            <div style={{ fontSize: 10, color: 'var(--ink-jade-bright)' }}>
+              产出速率：{currentStage?.idlePerMin.spiritStones ?? 20}灵石/分 ·{' '}
+              {currentStage?.idlePerMin.beastExp ?? 15}修为/分
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flexShrink: 0 }}>
+          <button
+            type="button"
+            className="gf-btn gf-btn-gold"
+            data-testid="btn-claim-idle"
+            onClick={handleClaimIdle}
+          >
+            领取收益
+          </button>
+          <button
+            type="button"
+            className="gf-btn gf-btn-sm gf-btn-jade"
+            data-testid="btn-fast-idle"
+            onClick={handleFastIdle}
+          >
+            <Zap size={12} />
+            灵脉加速 ({state.fastIdleUsesToday === 0 ? '免费' : '50玉'})
+          </button>
+        </div>
+      </section>
+
+      {/* Quick Current Stage / Boss Challenge */}
+      {!guideDismissed && (
+        <section className="gf-panel" data-testid="starter-guide">
+          <div className="gf-panel-header" style={{ marginBottom: 6 }}>
+            <h3 className="gf-section-title">
+              山海初入指引 ({starterDoneCount}/3)
+            </h3>
+            <button
+              type="button"
+              className="gf-btn gf-btn-sm gf-btn-ghost"
+              aria-label="关闭初入指引"
+              data-testid="btn-dismiss-guide"
+              onClick={() => {
+                guofengAudio.playClick();
+                setGuideDismissed(true);
+              }}
+            >
+              <X size={12} />
+            </button>
+          </div>
+          <div className="starter-guide-steps">
+            {starterSteps.map((step) => (
+              <button
+                key={step.id}
+                type="button"
+                className={`starter-guide-step ${step.done ? 'done' : ''}`}
+                onClick={() => {
+                  guofengAudio.playClick();
+                  setActiveTab(step.tab);
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: step.done
+                      ? 'var(--ink-jade-bright)'
+                      : 'var(--ink-gold-bright)',
+                  }}
+                >
+                  {step.label}
+                </span>
+                <span className="gf-muted" style={{ fontSize: 10 }}>
+                  {step.done ? '✓ 已达成' : '前往完成'}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {currentStage && (
+        <section className="gf-panel">
+          <div className="gf-panel-header">
+            <h3 className="gf-section-title">
+              当前征程 · {currentStage.chapterName}
+            </h3>
+            <span
+              className="gf-badge"
+              style={{
+                background: currentStage.isBoss
+                  ? 'rgba(201, 64, 56, 0.3)'
+                  : 'rgba(230, 194, 120, 0.16)',
+                color: currentStage.isBoss ? '#ff9b92' : 'var(--ink-gold-bright)',
+                border: '1px solid var(--border-gold)',
+              }}
+            >
+              {currentStage.isBoss ? '章节首领' : `第${currentStage.stageIndex}关`}
+            </span>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+            }}
+          >
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
+                {currentStage.name}
+              </div>
+              <div className="gf-muted" style={{ marginTop: 2 }}>
+                敌阵 {currentStage.enemies.length} 兽 · 奖励 灵石+{currentStage.rewards.spiritStones} · 修为+{currentStage.rewards.beastExp}
+                {currentStage.rewards.eggs ? ` · 蛋+${currentStage.rewards.eggs}` : ''}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="gf-btn gf-btn-crimson"
+              data-testid="btn-quick-challenge"
+              onClick={handleQuickChallenge}
+            >
+              <Swords size={15} />
+              出战
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* 大荒奇遇 Event Banner */}
+      <section className="gf-panel">
+        <div className="gf-panel-header">
+          <h3 className="gf-section-title">大荒奇遇</h3>
+          <span className="gf-muted">
+            已完成 {state.completedAdventureIds.length}/{ADVENTURE_EVENTS.length}
+          </span>
+        </div>
+        {availableAdventure ? (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+            }}
+          >
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-jade-bright)' }}>
+                {availableAdventure.title}
+              </div>
+              <div
+                className="gf-muted"
+                style={{
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {availableAdventure.description}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="gf-btn gf-btn-jade"
+              data-testid="btn-open-adventure"
+              onClick={() => {
+                guofengAudio.playClick();
+                setAdventureModalOpen(true);
+              }}
+            >
+              <Compass size={14} />
+              前往抉择
+            </button>
+          </div>
+        ) : (
+          <div className="gf-muted">
+            今日大荒十方奇遇皆已历遍，异兽录中可重温山海异闻。
+          </div>
+        )}
+      </section>
+
+      {/* Quick Summary Cards */}
+      <section className="home-quick-grid">
+        <button
+          type="button"
+          className="home-quick-card"
+          onClick={() => {
+            guofengAudio.playClick();
+            setActiveTab('summon');
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--ink-gold-bright)', fontWeight: 700, fontSize: 13 }}>
+            <Sparkles size={15} />
+            <span>太古祭坛孵蛋</span>
+          </div>
+          <div className="gf-muted">
+            余蛋 {state.eggs} 枚 · 保底 {state.pityCounter}/50
+          </div>
+        </button>
+
+        <button
+          type="button"
+          className="home-quick-card"
+          onClick={() => {
+            guofengAudio.playClick();
+            setActiveTab('formation');
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#6ce3c4', fontWeight: 700, fontSize: 13 }}>
+            <LayoutGrid size={15} />
+            <span>五兽阵法</span>
+          </div>
+          <div className="gf-muted">
+            出战 {deployedBeasts.length}/5 · 战力 {formatPower(teamPower)}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          className="home-quick-card"
+          onClick={() => {
+            guofengAudio.playClick();
+            setActiveTab('dungeon');
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#ff8a7a', fontWeight: 700, fontSize: 13 }}>
+            <TowerControl size={15} />
+            <span>昆仑镇妖塔</span>
+          </div>
+          <div className="gf-muted">
+            当前第 {state.towerFloor} 层 · 凶兽可讨伐
+          </div>
+        </button>
+
+        <button
+          type="button"
+          className="home-quick-card"
+          onClick={() => {
+            guofengAudio.playClick();
+            setActiveTab('codex');
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#d09bff', fontWeight: 700, fontSize: 13 }}>
+            <BookOpen size={15} />
+            <span>山海经图鉴</span>
+          </div>
+          <div className="gf-muted">
+            已收录 {state.codexUnlocked.length}/{BEASTS.length} · 全队+{state.codexUnlocked.length}%
+          </div>
+        </button>
+      </section>
+
+      {/* Adventure Interactive Modal */}
+      {adventureModalOpen && availableAdventure && (
+        <div
+          className="gf-modal-backdrop"
+          data-testid="adventure-modal"
+          onClick={() => setAdventureModalOpen(false)}
+        >
+          <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="gf-panel-header" style={{ marginBottom: 0 }}>
+              <h3 className="gf-section-title" style={{ fontSize: 16 }}>
+                <Crown size={15} color="var(--ink-gold)" />
+                {availableAdventure.title}
+              </h3>
+              <button
+                type="button"
+                className="gf-btn gf-btn-sm gf-btn-ghost"
+                onClick={() => setAdventureModalOpen(false)}
+                aria-label="关闭奇遇弹窗"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <p className="gf-subtext" style={{ margin: 0 }}>
+              {availableAdventure.description}
+            </p>
+
+            <div className="screen-stack" style={{ gap: 8 }}>
+              {availableAdventure.choices.map((choice, idx) => {
+                const rewardTags: string[] = [];
+                if (choice.rewards.spiritStones)
+                  rewardTags.push(`灵石+${choice.rewards.spiritStones}`);
+                if (choice.rewards.jade)
+                  rewardTags.push(`仙玉+${choice.rewards.jade}`);
+                if (choice.rewards.eggs)
+                  rewardTags.push(`异兽蛋+${choice.rewards.eggs}`);
+                if (choice.rewards.beastExp)
+                  rewardTags.push(`修为+${choice.rewards.beastExp}`);
+                if (choice.guaranteedRarity)
+                  rewardTags.push(`必得 ${choice.guaranteedRarity} 异兽`);
+
+                return (
+                  <button
+                    key={choice.label}
+                    type="button"
+                    className="stage-card"
+                    style={{ textAlign: 'left', width: '100%' }}
+                    data-testid={`adventure-choice-${idx}`}
+                    onClick={() =>
+                      handleAdventureChoice(availableAdventure.id, idx)
+                    }
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 6,
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontWeight: 700,
+                          fontSize: 13,
+                          color: 'var(--ink-gold-bright)',
+                        }}
+                      >
+                        {choice.label}
+                      </span>
+                      <Flame size={13} color="var(--ink-crimson-bright)" />
+                    </div>
+                    <div className="gf-muted">{choice.description}</div>
+                    <div
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: 'var(--ink-jade-bright)',
+                      }}
+                    >
+                      {rewardTags.join(' · ')}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 七日仙缘签到 Modal */}
+      {checkInModalOpen && (
+        <div
+          className="gf-modal-backdrop"
+          data-testid="checkin-modal"
+          onClick={() => setCheckInModalOpen(false)}
+        >
+          <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="gf-panel-header" style={{ marginBottom: 0 }}>
+              <h3 className="gf-section-title" style={{ fontSize: 16 }}>
+                <CalendarCheck size={15} color="var(--ink-gold)" />
+                七日仙缘签到礼
+              </h3>
+              <button
+                type="button"
+                className="gf-btn gf-btn-sm gf-btn-ghost"
+                onClick={() => setCheckInModalOpen(false)}
+                aria-label="关闭签到弹窗"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <div className="gf-muted">
+              每日登录即可领取仙缘好礼，累计签到 7 日解锁鸿蒙厚礼！（已签{' '}
+              <strong style={{ color: 'var(--ink-gold-bright)' }}>
+                {state.checkInDaysClaimed}/7
+              </strong>{' '}
+              日）
+            </div>
+
+            <div className="checkin-grid">
+              {DAILY_CHECKIN_REWARDS.map((item) => {
+                const claimed = item.day <= state.checkInDaysClaimed;
+                const isNext =
+                  canClaimCheckInToday &&
+                  item.day === state.checkInDaysClaimed + 1;
+                return (
+                  <div
+                    key={item.day}
+                    className={`checkin-day-card ${
+                      item.day === 7 ? 'day-7' : ''
+                    } ${claimed ? 'claimed' : ''} ${
+                      isNext ? 'next-claimable' : ''
+                    }`}
+                  >
+                    <div>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 700,
+                          color: claimed
+                            ? 'var(--ink-jade-bright)'
+                            : 'var(--ink-gold-bright)',
+                        }}
+                      >
+                        第 {item.day} 日
+                      </div>
+                      <div className="gf-muted" style={{ fontSize: 10 }}>
+                        {item.label}
+                      </div>
+                    </div>
+                    {claimed && (
+                      <CheckCircle2 size={14} color="var(--ink-jade-bright)" />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              className="gf-btn gf-btn-lg gf-btn-gold"
+              disabled={!canClaimCheckInToday}
+              data-testid="btn-claim-checkin"
+              onClick={handleClaimCheckIn}
+            >
+              <Gift size={15} />
+              {state.checkInDaysClaimed >= 7
+                ? '七日豪礼已全领'
+                : canClaimCheckInToday
+                  ? `领取第 ${state.checkInDaysClaimed + 1} 日签到礼`
+                  : '今日已签到'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 存档码导出/导入 Modal */}
+      {saveModalOpen && (
+        <div
+          className="gf-modal-backdrop"
+          data-testid="save-modal"
+          onClick={() => setSaveModalOpen(false)}
+        >
+          <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="gf-panel-header" style={{ marginBottom: 0 }}>
+              <h3 className="gf-section-title" style={{ fontSize: 16 }}>
+                <Save size={15} color="var(--ink-gold)" />
+                山海存档码（导出 / 导入）
+              </h3>
+              <button
+                type="button"
+                className="gf-btn gf-btn-sm gf-btn-ghost"
+                onClick={() => setSaveModalOpen(false)}
+                aria-label="关闭存档弹窗"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <div className="gf-muted">
+              复制下方 Base64 存档码即可跨设备保存进度；粘贴他人或备份存档码后点击导入即可恢复。
+            </div>
+
+            <textarea
+              className="gf-textarea"
+              data-testid="save-code-textarea"
+              value={saveCodeInput}
+              onChange={(e) => setSaveCodeInput(e.target.value)}
+              placeholder="在此查看导出存档码，或粘贴存档码..."
+            />
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+              <button
+                type="button"
+                className="gf-btn gf-btn-gold"
+                data-testid="btn-copy-save"
+                onClick={handleCopySave}
+              >
+                <Copy size={14} />
+                生成并复制
+              </button>
+
+              <button
+                type="button"
+                className="gf-btn gf-btn-jade"
+                data-testid="btn-import-save"
+                onClick={handleImportSave}
+              >
+                <Download size={14} />
+                导入存档
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 山海仙盟大殿 Modal */}
+      {sectModalOpen && (
+        <div
+          className="gf-modal-backdrop"
+          data-testid="sect-modal"
+          onClick={() => setSectModalOpen(false)}
+        >
+          <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="gf-panel-header" style={{ marginBottom: 0 }}>
+              <h3 className="gf-section-title" style={{ fontSize: 16 }}>
+                <ShieldCheck size={15} color="var(--ink-jade-bright)" />
+                山海仙盟 · 宗门秘术
+              </h3>
+              <button
+                type="button"
+                className="gf-btn gf-btn-sm gf-btn-ghost"
+                onClick={() => setSectModalOpen(false)}
+                aria-label="关闭仙盟弹窗"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                padding: '8px 10px',
+                borderRadius: 10,
+                background: 'rgba(20, 16, 13, 0.92)',
+                border: '1px solid var(--border-gold)',
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-gold-bright)' }}>
+                  仙盟等级 Lv.{state.sectLevel}
+                </div>
+                <div className="gf-muted">
+                  仙盟贡献：<strong style={{ color: '#6ce3c4' }}>{state.sectContribution}</strong>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className={`gf-btn gf-btn-sm ${
+                  state.sectPrayedDate !== todayStr ? 'gf-btn-gold' : 'gf-btn-ghost'
+                }`}
+                disabled={state.sectPrayedDate === todayStr}
+                data-testid="btn-sect-pray"
+                onClick={() => {
+                  const res = praySect();
+                  if (!res) {
+                    guofengAudio.playClick();
+                    onNotify?.('今日已在仙盟祭坛祈福');
+                    return;
+                  }
+                  guofengAudio.playSectPray();
+                  onNotify?.(
+                    `仙盟祈福成功：贡献+${res.contribution} · 灵石+${res.spiritStones} · 仙玉+${res.jade}`
+                  );
+                }}
+              >
+                {state.sectPrayedDate === todayStr ? '今日已祈福' : '每日祈福'}
+              </button>
+            </div>
+
+            <div className="sect-tech-grid">
+              {SECT_TECH_META.map((meta) => {
+                const lv = state.sectTech[meta.key as keyof SectTechState];
+                const isMax = lv >= 15;
+                const contribCost = 80 + lv * 40;
+                const stoneCost = 300 + lv * 200;
+
+                return (
+                  <div key={meta.key} className="sect-tech-card">
+                    <div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 4,
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontFamily: 'var(--font-serif)',
+                            fontSize: 13,
+                            fontWeight: 700,
+                            color: 'var(--ink-gold-bright)',
+                          }}
+                        >
+                          {meta.name}
+                        </span>
+                        <span className="gf-muted">Lv.{lv}/15</span>
+                      </div>
+                      <div style={{ fontSize: 10, color: '#6ce3c4', marginTop: 2 }}>
+                        {meta.perLevelText}
+                      </div>
+                      <div className="gf-muted" style={{ fontSize: 10, marginTop: 2 }}>
+                        {meta.desc}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="gf-btn gf-btn-sm gf-btn-jade"
+                      disabled={isMax}
+                      data-testid={`btn-sect-tech-${meta.key}`}
+                      onClick={() => {
+                        const ok = upgradeSectTech(meta.key);
+                        if (!ok) {
+                          guofengAudio.playClick();
+                          onNotify?.(
+                            `资源不足（需 ${contribCost} 贡献 + ${stoneCost} 灵石）`
+                          );
+                          return;
+                        }
+                        guofengAudio.playReward();
+                        onNotify?.(`「${meta.name}」研习提升至 Lv.${lv + 1}！`);
+                      }}
+                    >
+                      {isMax ? '已满级' : `研习 (${contribCost}贡/${stoneCost}石)`}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

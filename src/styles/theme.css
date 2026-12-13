@@ -1,0 +1,116 @@
+:root {
+  --bg-void: #080706;
+  --bg-obsidian: #110e0c;
+  --bg-panel: rgba(24, 19, 16, 0.92);
+  --bg-panel-soft: rgba(34, 27, 22, 0.86);
+  --bg-card: linear-gradient(160deg, rgba(36, 29, 24, 0.95), rgba(18, 14, 12, 0.98));
+
+  --ink-gold: #e6c278;
+  --ink-gold-bright: #ffe19c;
+  --ink-gold-dim: #9c7a3c;
+  --ink-crimson: #c94038;
+  --ink-crimson-bright: #ef5c52;
+  --ink-jade: #3fb89a;
+  --ink-jade-bright: #6ce3c4;
+  --ink-azure: #4a90d9;
+  --ink-violet: #9e6ce6;
+
+  --text-primary: #f6eedc;
+  --text-secondary: #c9bba2;
+  --text-muted: #8a7c66;
+
+  --border-gold: rgba(230, 194, 120, 0.34);
+  --border-gold-strong: rgba(230, 194, 120, 0.68);
+  --border-subtle: rgba(255, 244, 220, 0.1);
+
+  --rarity-r: #8fa4b8;
+  --rarity-sr: #5ec2a4;
+  --rarity-ssr: #b975f5;
+  --rarity-ur: #f2a93b;
+  --rarity-sp: #f25244;
+
+  --shadow-gold: 0 0 18px rgba(230, 194, 120, 0.2);
+  --shadow-panel: 0 10px 28px rgba(0, 0, 0, 0.55);
+
+  --font-serif: var(--font-guofeng-serif, 'Noto Serif SC', 'Songti SC', Georgia, serif);
+  --font-sans: var(--font-guofeng-sans, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(112, 74, 32, 0.22), transparent 55%),
+    radial-gradient(circle at 15% 85%, rgba(63, 184, 154, 0.08), transparent 45%),
+    #070605;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+h1, h2, h3, h4, .guofeng-title {
+  font-family: var(--font-serif);
+  letter-spacing: 0.04em;
+  margin: 0;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.2);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(230, 194, 120, 0.3);
+  border-radius: 999px;
+}
+
+@keyframes shanhaiPulse {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(230, 194, 120, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 24px rgba(230, 194, 120, 0.55);
+  }
+}
+
+@keyframes shanhaiFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes shanhaiSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
