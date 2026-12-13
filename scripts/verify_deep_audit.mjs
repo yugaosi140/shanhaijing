@@ -431,10 +431,18 @@ async function main() {
     await page.click('[data-testid="btn-save-modal"]');
     await page.waitForSelector('[data-testid="save-modal"]', { timeout: 5000 });
     await assertNoHorizontalOverflow(page, 'Save modal', 430);
-    const saveCodeVal = await page.inputValue('[data-testid="save-code-textarea"]');
-    if (!saveCodeVal || saveCodeVal.trim().length < 20) {
-      throw new Error('Expected valid save code in save-code-textarea');
+    // Round 3: Save diagnostics, SHJ2 export & backup recovery controls
+    await page.waitForSelector('[data-testid="save-diagnostics"]', { timeout: 5000 });
+    const exportV2Btn = page.locator('[data-testid="btn-export-v2-save"]');
+    await exportV2Btn.waitFor({ state: 'visible', timeout: 5000 });
+    await exportV2Btn.click();
+    await page.waitForTimeout(150);
+    const shj2Val = await page.inputValue('[data-testid="save-code-textarea"]');
+    if (!shj2Val || !shj2Val.trim().startsWith('SHJ2:')) {
+      throw new Error(`Expected SHJ2: save code after clicking btn-export-v2-save, got: ${shj2Val}`);
     }
+    await page.waitForSelector('[data-testid="btn-recover-backup"]', { timeout: 5000 });
+    await assertNoHorizontalOverflow(page, 'Save modal Round 3', 430);
     await safeShot(page, shots, '03_save_modal.png', '存档导入导出弹窗');
     await page.click('[aria-label="关闭存档弹窗"]');
     await page.waitForSelector('[data-testid="save-modal"]', { state: 'detached', timeout: 5000 });
@@ -468,6 +476,11 @@ async function main() {
     await page.click('[aria-label="关闭购蛋弹窗"]');
     await page.waitForSelector('[data-testid="buy-eggs-modal"]', { state: 'detached', timeout: 5000 });
 
+    // Round 3: Summon probability breakdown toggle
+    await page.click('[data-testid="btn-toggle-rates"]');
+    await page.waitForSelector('[data-testid="summon-rates-panel"]', { timeout: 5000 });
+    await assertNoHorizontalOverflow(page, 'SummonAltar rates panel', 430);
+
     await page.click('[data-testid="btn-summon-10"]');
     await page.waitForSelector('[data-testid="summon-results"]', { timeout: 5000 });
     await page.waitForTimeout(450);
@@ -483,11 +496,31 @@ async function main() {
     await page.waitForTimeout(150);
     await page.click('[data-testid="btn-cycle-skin"]');
     await page.waitForTimeout(150);
+    // Round 3: Next-evo preview, batch devour & rune salvage
+    await page.click('[data-testid="btn-toggle-devour"]');
+    await page.waitForSelector('[data-testid="devour-panel"]', { timeout: 5000 });
+    await page.waitForSelector('[data-testid="next-evo-preview"]', { timeout: 5000 });
+    const batchDevourBtn = page.locator('[data-testid="btn-batch-devour-r"]');
+    if ((await batchDevourBtn.count()) > 0 && (await batchDevourBtn.isEnabled())) {
+      await batchDevourBtn.click();
+      await page.waitForTimeout(200);
+      const evoModal = page.locator('[data-testid="evolution-celebration-modal"]');
+      if ((await evoModal.count()) > 0) {
+        await page.click('[data-testid="btn-close-evolution-modal"]');
+        await evoModal.waitFor({ state: 'detached', timeout: 5000 });
+      }
+    }
+
     await page.waitForSelector('[data-testid="rune-panel"]', { timeout: 5000 });
     await page.click('[data-testid="btn-forge-rune"]');
     await page.waitForTimeout(150);
     await page.click('[data-testid="btn-auto-runes"]');
     await page.waitForTimeout(200);
+    const salvageRBtn = page.locator('[data-testid="btn-salvage-runes-r"]');
+    if ((await salvageRBtn.count()) > 0 && (await salvageRBtn.isEnabled())) {
+      await salvageRBtn.click();
+      await page.waitForTimeout(150);
+    }
     totalImgChecks += await assertAllImagesLoaded(page, 'BeastRoster');
     await assertNoHorizontalOverflow(page, 'BeastRoster post-runes', 430);
     await safeShot(page, shots, '07_beasts_roster.png', '异兽详情、皮肤与四象符印');
@@ -498,6 +531,17 @@ async function main() {
     await assertNoHorizontalOverflow(page, 'FormationPanel', 430);
     await page.click('[data-testid="btn-auto-formation"]');
     await page.waitForTimeout(150);
+    // Round 3: Formation presets bar & quick-upgrade formation
+    await page.waitForSelector('[data-testid="formation-presets-bar"]', { timeout: 5000 });
+    await page.click('[data-testid="btn-save-preset-main"]');
+    await page.waitForTimeout(150);
+    await page.click('[data-testid="btn-load-preset-main"]');
+    await page.waitForTimeout(150);
+    const quickUpBtn = page.locator('[data-testid="btn-quick-upgrade-formation"]');
+    if ((await quickUpBtn.count()) > 0 && (await quickUpBtn.isEnabled())) {
+      await quickUpBtn.click();
+      await page.waitForTimeout(150);
+    }
     await page.click('[data-testid="stance-heyi"]');
     await page.waitForTimeout(150);
     await page.click('[data-testid="btn-forge-artifact"]');
@@ -524,9 +568,31 @@ async function main() {
     await page.click('[data-testid="btn-battle-skip"]');
     await page.waitForSelector('[data-testid="battle-result-modal"]', { timeout: 5000 });
     await assertNoHorizontalOverflow(page, 'BattleResultModal', 430);
+    const highlightsBtn = page.locator('[data-testid="btn-battle-highlights"]');
+    if ((await highlightsBtn.count()) > 0) {
+      await highlightsBtn.click();
+      await page.waitForTimeout(150);
+      await assertNoHorizontalOverflow(page, 'BattleResultModal highlights', 430);
+    }
+    const replayBtn = page.locator('[data-testid="btn-battle-replay"]');
+    if ((await replayBtn.count()) > 0) {
+      await replayBtn.click();
+      await page.waitForSelector('[data-testid="battle-canvas"]', { timeout: 5000 });
+      await page.waitForTimeout(250);
+      await page.click('[data-testid="btn-battle-skip"]');
+      await page.waitForSelector('[data-testid="battle-result-modal"]', { timeout: 5000 });
+    }
     await safeShot(page, shots, '10_battle_result.png', '战斗胜利结算弹窗');
     await page.click('[data-testid="btn-battle-continue"]');
     await page.waitForSelector('[data-testid="battle-overlay"]', { state: 'detached', timeout: 5000 });
+
+    // Round 3: Recent battles panel toggle in DungeonHub
+    const recentBtn = page.locator('[data-testid="btn-toggle-recent-battles"]');
+    if ((await recentBtn.count()) > 0) {
+      await recentBtn.click();
+      await page.waitForSelector('[data-testid="recent-battles-panel"]', { timeout: 5000 });
+      await assertNoHorizontalOverflow(page, 'DungeonHub recent battles', 430);
+    }
 
     await page.click('[data-testid="subtab-tower"]');
     await page.waitForSelector('[data-testid="tower-panel"]', { timeout: 5000 });
@@ -555,6 +621,7 @@ async function main() {
     await page.click('[data-testid="realm-node-node_0_1"]');
     await page.waitForSelector('[data-testid="realm-relic-modal"]', { timeout: 5000 });
     await assertNoHorizontalOverflow(page, 'Realm relic modal', 430);
+    totalImgChecks += await assertAllImagesLoaded(page, 'Realm relic modal');
     await page.locator('[data-testid^="btn-pick-relic-"]').first().click();
     await page.waitForSelector('[data-testid="realm-relic-modal"]', { state: 'detached', timeout: 5000 });
     totalImgChecks += await assertAllImagesLoaded(page, 'DungeonHub realm active');

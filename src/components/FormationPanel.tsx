@@ -27,12 +27,20 @@ import {
   getBeastEquippedRunes,
 } from '../engine';
 import { useGameStore } from '../state/gameStore';
-import { getFormationSynergyReport } from '../state/selectors';
+import {
+  getBatchRecommendations,
+  getFormationSynergyReport,
+} from '../state/selectors';
 import {
   recommendCounterFormation,
   type CounterFormationRecommendation,
 } from '../strategy';
-import type { ArtifactDef, BeastSkin, OwnedBeast } from '../types/game';
+import type {
+  ArtifactDef,
+  BeastSkin,
+  FormationPresetId,
+  OwnedBeast,
+} from '../types/game';
 import {
   BeastCard,
   FACTION_LABELS,
@@ -71,6 +79,9 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
     setFormationSlot,
     autoBestFormation,
     applyFormationPreset,
+    saveFormationPreset,
+    loadFormationPreset,
+    quickUpgradeFormation,
     equipArtifact,
     upgradeArtifact,
     forgeArtifact,
@@ -85,6 +96,8 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
     () => getFormationSynergyReport(state),
     [state]
   );
+
+  const batchRec = useMemo(() => getBatchRecommendations(state), [state]);
 
   const beastByUid = useMemo(
     () => new Map(state.beasts.map((b) => [b.uid, b])),
@@ -233,6 +246,49 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
     autoBestFormation();
     guofengAudio.playReward();
     onNotify?.('已按战力与前/后排定位一键最强布阵！');
+  };
+
+  const handleQuickUpgradeFormation = () => {
+    const res = quickUpgradeFormation(20);
+    if (res.upgradedSteps <= 0) {
+      guofengAudio.playClick();
+      onNotify?.('灵石或修为不足（或上阵异兽已满级），暂无法均衡升级');
+      return;
+    }
+    guofengAudio.playLevelUp();
+    const nextMinLv = getBatchRecommendations({
+      ...state,
+      spiritStones: Math.max(0, state.spiritStones - res.spentStones),
+      beastExpPool: Math.max(0, state.beastExpPool - res.spentExp),
+    }).lowestDeployedLevel;
+    onNotify?.(
+      `均衡升级完成：共提升 ${res.upgradedSteps} 级（消耗 ${res.spentStones} 灵石/${res.spentExp} 修为${
+        nextMinLv !== null ? ` · 最低Lv.${nextMinLv}` : ''
+      }）`
+    );
+  };
+
+  const PRESET_TABS: { id: FormationPresetId; label: string }[] = [
+    { id: 'main', label: '主线' },
+    { id: 'arena', label: '演武' },
+    { id: 'boss', label: '凶兽' },
+  ];
+
+  const handleSavePreset = (presetId: FormationPresetId, label: string) => {
+    saveFormationPreset(presetId, `${label}战阵`);
+    guofengAudio.playPresetSwitch();
+    onNotify?.(`已将当前阵型、阵法与法宝保存至「${label}」预设`);
+  };
+
+  const handleLoadPreset = (presetId: FormationPresetId, label: string) => {
+    const ok = loadFormationPreset(presetId);
+    if (!ok) {
+      guofengAudio.playClick();
+      onNotify?.(`「${label}」预设尚未保存，请先点击保存`);
+      return;
+    }
+    guofengAudio.playPresetSwitch();
+    onNotify?.(`已切换至「${label}」预设战阵！`);
   };
 
   const handleCounterFormation = () => {
@@ -400,23 +456,26 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
     <div className="screen-stack" data-testid="screen-formation">
       {/* Header + Auto Best */}
       <section className="gf-panel">
-        <div className="gf-panel-header" style={{ marginBottom: 6 }}>
-          <div>
+        <div
+          className="gf-panel-header"
+          style={{ flexDirection: 'column', alignItems: 'stretch', gap: 7, marginBottom: 8 }}
+        >
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
             <h2
               className="guofeng-title"
               style={{ fontSize: 16, color: 'var(--ink-gold-bright)' }}
             >
               五兽山海战阵
             </h2>
-            <div className="gf-muted">
-              当前出战 {deployedBeasts.length}/5 · 阵营战力{' '}
+            <div className="gf-muted" style={{ whiteSpace: 'nowrap' }}>
+              出战 {deployedBeasts.length}/5 · 战力{' '}
               <strong style={{ color: 'var(--ink-gold-bright)' }}>
                 {formatPower(teamPower)}
               </strong>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 5, flexShrink: 1 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
             <button
               type="button"
               className="gf-btn gf-btn-sm gf-btn-ghost"
@@ -427,7 +486,7 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
               }}
             >
               <TrophyCupIcon size={12} />
-              流派
+              流派宝典
             </button>
             <button
               type="button"
@@ -447,6 +506,128 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
               <SparkSealIcon size={13} />
               最强布阵
             </button>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
+              flexWrap: 'wrap',
+              padding: '6px 8px',
+              borderRadius: 9,
+              background: 'rgba(18, 13, 10, 0.84)',
+              border: '1px solid rgba(230, 194, 120, 0.22)',
+              boxSizing: 'border-box',
+              minWidth: 0,
+            }}
+          >
+            <div style={{ fontSize: 11, color: 'var(--text-secondary)', minWidth: 0 }}>
+              {batchRec.canQuickUpgradeFormation ? (
+                <span>
+                  阵中最低 <strong style={{ color: '#ffe19c' }}>Lv.{batchRec.lowestDeployedLevel ?? 1}</strong> · 可均衡连升{' '}
+                  <strong style={{ color: '#6ce3c4' }}>{batchRec.quickUpgradeAffordableSteps}</strong> 步
+                </span>
+              ) : (
+                <span>
+                  {batchRec.lowestDeployedLevel !== null
+                    ? `阵中最低 Lv.${batchRec.lowestDeployedLevel}（灵石/修为暂不足）`
+                    : '请先上阵异兽'}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              className={`gf-btn gf-btn-sm ${
+                batchRec.canQuickUpgradeFormation ? 'gf-btn-gold' : 'gf-btn-ghost'
+              }`}
+              data-testid="btn-quick-upgrade-formation"
+              onClick={handleQuickUpgradeFormation}
+            >
+              <UpgradeArrowIcon size={12} />
+              一键均衡升级
+            </button>
+          </div>
+
+          <div
+            data-testid="formation-presets-bar"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+              gap: 6,
+              minWidth: 0,
+              boxSizing: 'border-box',
+            }}
+          >
+            {PRESET_TABS.map(({ id, label }) => {
+              const saved = (state.formationPresets ?? []).find((p) => p.id === id);
+              return (
+                <div
+                  key={id}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                    padding: '5px 6px',
+                    borderRadius: 8,
+                    background: saved
+                      ? 'rgba(230, 194, 120, 0.08)'
+                      : 'rgba(14, 11, 9, 0.72)',
+                    border: `1px solid ${
+                      saved
+                        ? 'rgba(230, 194, 120, 0.36)'
+                        : 'rgba(255, 240, 210, 0.12)'
+                    }`,
+                    minWidth: 0,
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 3,
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      color: saved ? 'var(--ink-gold-bright)' : 'var(--text-secondary)',
+                      minWidth: 0,
+                    }}
+                  >
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {label}预设
+                    </span>
+                    <span style={{ fontSize: 9, color: saved ? '#6ce3c4' : 'var(--text-muted)', flexShrink: 0 }}>
+                      {saved ? '已存' : '空'}
+                    </span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 4 }}>
+                    <button
+                      type="button"
+                      className="gf-btn gf-btn-sm gf-btn-ghost"
+                      style={{ padding: '2px 4px', fontSize: 10, minWidth: 0 }}
+                      data-testid={`btn-save-preset-${id}`}
+                      onClick={() => handleSavePreset(id, label)}
+                    >
+                      保存
+                    </button>
+                    <button
+                      type="button"
+                      className={`gf-btn gf-btn-sm ${
+                        saved ? 'gf-btn-jade' : 'gf-btn-ghost'
+                      }`}
+                      style={{ padding: '2px 4px', fontSize: 10, minWidth: 0 }}
+                      disabled={!saved}
+                      data-testid={`btn-load-preset-${id}`}
+                      onClick={() => handleLoadPreset(id, label)}
+                    >
+                      切阵
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 

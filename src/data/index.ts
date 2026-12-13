@@ -37,3 +37,14 @@ export {
   getArenaStageFromRival,
 } from './arena';
 export type { ArenaShopItemMeta } from './arena';
+export {
+  RECOMMENDED_LINEUPS,
+  CHAPTER_CHRONICLES,
+  BEAST_BUILD_GUIDES,
+} from './metaGuide';
+export type {
+  LineupTier,
+  RecommendedLineup,
+  ChapterChronicle,
+  BeastBuildGuide,
+} from './metaGuide';

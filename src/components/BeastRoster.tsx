@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getArtifactArtUrl, getBeastArtUrl } from '../assets/artManifest';
 import { getRuneSetArtUrl } from '../assets/brandArtPack';
+import { getRuneSlotArtUrl } from '../assets/extendedArtPack';
 import { guofengAudio } from '../audio';
 import { renderBeastPortraitDataUrl } from '../canvas';
 import {
@@ -19,11 +20,15 @@ import {
   getActiveRuneSetBonuses,
   getBeastEquippedRunes,
   getExpCostForLevel,
+  getNextEvolutionPreview,
   getStarUpCost,
   getStoneCostForLevel,
 } from '../engine';
 import { useGameStore } from '../state/gameStore';
-import { getBeastUpgradeStatus } from '../state/selectors';
+import {
+  getBatchRecommendations,
+  getBeastUpgradeStatus,
+} from '../state/selectors';
 import type {
   BeastSkin,
   BeastTemplate,
@@ -145,15 +150,18 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
     levelUpBeast,
     starUpBeast,
     devourBeasts,
+    batchDevourLowRarity,
     rebirthBeast,
     toggleLockBeast,
     setLeaderBeast,
     cycleBeastSkin,
+    setBeastSkin,
     equipRune,
     unequipRune,
     enhanceRune,
     autoEquipRunes,
     forgeRune,
+    batchSalvageRunes,
   } = useGameStore();
 
   const [rarityFilter, setRarityFilter] = useState<'ALL' | Rarity>('ALL');
@@ -295,6 +303,13 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
     [state, selectedBeast]
   );
 
+  const batchRec = useMemo(() => getBatchRecommendations(state), [state]);
+
+  const nextEvoPreview = useMemo(
+    () => (selectedBeast ? getNextEvolutionPreview(selectedBeast) : null),
+    [selectedBeast]
+  );
+
   const selectedAiArtUrl = useMemo(
     () => (selectedTemplate ? getBeastArtUrl(selectedTemplate.id) : null),
     [selectedTemplate]
@@ -329,6 +344,47 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
       (b) => b.uid !== selectedBeast.uid && !b.locked
     );
   }, [state.beasts, selectedBeast]);
+
+  const availableRFodderCount = useMemo(
+    () =>
+      eligibleFodder.filter(
+        (b) => !deployedSet.has(b.uid) && BEAST_MAP[b.templateId]?.rarity === 'R'
+      ).length,
+    [eligibleFodder, deployedSet]
+  );
+
+  const handleBatchDevourR = () => {
+    if (!selectedBeast) return;
+    const prevStage = selectedBeast.evolution;
+    const tplSnapshot = selectedTemplate;
+    const res = batchDevourLowRarity(selectedBeast.uid, 'R', 6);
+    if (!res) {
+      guofengAudio.playClick();
+      onNotify?.('暂无未锁定且未上阵的 R 阶闲置狗粮');
+      return;
+    }
+    guofengAudio.playDevour();
+    if (res.evolved) {
+      guofengAudio.playEvolution();
+      if (tplSnapshot) {
+        setEvoCeremony({
+          template: tplSnapshot,
+          fromStage: prevStage,
+          toStage: res.newEvolution,
+          expGained: res.expGained,
+          bonusGainedPct: res.bonusGainedPct,
+        });
+      }
+      onNotify?.(
+        `一键吞噬 ${res.consumedCount} 只 R 狗粮！${tplSnapshot?.name ?? '异兽'} 蜕变为「${EVO_STAGE_LABELS[res.newEvolution]}」形态！`
+      );
+    } else {
+      onNotify?.(
+        `一键吞噬 ${res.consumedCount} 只 R 狗粮：修为+${res.expGained}，吞噬增幅+${res.bonusGainedPct}%`
+      );
+    }
+    setFodderUids([]);
+  };
 
   const handleLevelUp = (levels: number) => {
     if (!selectedBeast) return;
@@ -760,7 +816,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                 ? `重生100%返还：${rebirthPreview.spiritStones}石+${rebirthPreview.beastExp}丹`
                 : '升级后支持100%无损重生'}
             </span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', flexShrink: 0 }}>
               <button
                 type="button"
                 className="gf-btn gf-btn-sm gf-btn-ghost"
@@ -778,6 +834,41 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                 <SkinMirrorIcon size={13} />
                 幻化法相 ({SKIN_LABELS[selectedBeast.skin ?? 'classic']})
               </button>
+              <div
+                data-testid="skin-direct-selector"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
+              >
+                {(['classic', 'gilded', 'ink'] as const).map((skinKey) => {
+                  const isActiveSkin = (selectedBeast.skin ?? 'classic') === skinKey;
+                  const shortLabel =
+                    skinKey === 'classic'
+                      ? '原初'
+                      : skinKey === 'gilded'
+                        ? '鎏金'
+                        : '水墨';
+                  return (
+                    <button
+                      key={skinKey}
+                      type="button"
+                      className={`gf-btn gf-btn-sm ${
+                        isActiveSkin ? 'gf-btn-gold' : 'gf-btn-ghost'
+                      }`}
+                      style={{ padding: '2px 6px', fontSize: 10 }}
+                      data-testid={`btn-skin-${skinKey}`}
+                      onClick={() => {
+                        if (setBeastSkin(selectedBeast.uid, skinKey)) {
+                          guofengAudio.playSkinShift();
+                          onNotify?.(
+                            `法相已切换为「${SKIN_LABELS[skinKey]}」形态！`
+                          );
+                        }
+                      }}
+                    >
+                      {shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
               <button
                 type="button"
                 className="gf-btn gf-btn-sm gf-btn-ghost"
@@ -826,6 +917,43 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                 点选下方未锁定异兽作为灵材投入炼妖壶；吞噬越多可解锁「初生 → 灵化 → 觉醒 → 真身」形态蜕变！
               </div>
 
+              {nextEvoPreview && (
+                <div
+                  data-testid="next-evo-preview"
+                  style={{
+                    background: 'rgba(16, 12, 10, 0.88)',
+                    border: '1px solid rgba(242, 169, 59, 0.34)',
+                    borderRadius: 8,
+                    padding: '6px 9px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                    flexWrap: 'wrap',
+                    fontSize: 11,
+                  }}
+                >
+                  {nextEvoPreview.isMaxEvolution ? (
+                    <span style={{ color: '#ffe19c', fontWeight: 700 }}>
+                      已臻终极形态「{nextEvoPreview.currentName}」· 吞噬仍可累加全属性增幅
+                    </span>
+                  ) : (
+                    <>
+                      <span style={{ color: 'var(--text-primary)' }}>
+                        下阶蜕变：<strong style={{ color: '#ffe19c' }}>{nextEvoPreview.nextName}</strong>
+                        {nextEvoPreview.nextTitle ? `（${nextEvoPreview.nextTitle}）` : ''} · 基础倍率{' '}
+                        <strong style={{ color: '#6ce3c4' }}>+{nextEvoPreview.statMultGainPct}%</strong>
+                      </span>
+                      <span style={{ color: nextEvoPreview.canEvolve ? '#6ce3c4' : '#ffcb6b', fontWeight: 700 }}>
+                        {nextEvoPreview.remainingDevours === 0
+                          ? '可立即蜕变'
+                          : `还需吞噬 ${nextEvoPreview.remainingDevours} 兽（${selectedBeast.devourCount}/${nextEvoPreview.requiredDevourCount}）`}
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
+
               {devourPreview ? (
                 <div
                   style={{
@@ -864,16 +992,30 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                 </div>
               )}
 
-              <button
-                type="button"
-                className="gf-btn gf-btn-crimson"
-                data-testid="btn-confirm-devour"
-                disabled={fodderBeasts.length === 0}
-                onClick={handleConfirmDevour}
-              >
-                <DevourCauldronIcon size={15} />
-                催动炼妖壶吞噬 ({fodderBeasts.length} 兽)
-              </button>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+                <button
+                  type="button"
+                  className="gf-btn gf-btn-crimson"
+                  data-testid="btn-confirm-devour"
+                  disabled={fodderBeasts.length === 0}
+                  onClick={handleConfirmDevour}
+                >
+                  <DevourCauldronIcon size={15} />
+                  确认吞噬 ({fodderBeasts.length} 兽)
+                </button>
+                <button
+                  type="button"
+                  className={`gf-btn ${
+                    availableRFodderCount > 0 ? 'gf-btn-gold' : 'gf-btn-ghost'
+                  }`}
+                  data-testid="btn-batch-devour-r"
+                  disabled={availableRFodderCount === 0}
+                  onClick={handleBatchDevourR}
+                >
+                  <SparkSealIcon size={14} />
+                  一键吞噬 R ({availableRFodderCount})
+                </button>
+              </div>
             </div>
           )}
 
@@ -897,7 +1039,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                 <div className="gf-muted">点击印位可替换或强化，凑齐2/4件激发套装神效</div>
               </div>
 
-              <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', flexShrink: 0 }}>
                 <button
                   type="button"
                   className="gf-btn gf-btn-sm gf-btn-jade"
@@ -936,6 +1078,62 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                 >
                   <DevourCauldronIcon size={12} />
                   锻造符印 (500石)
+                </button>
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 6,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span className="gf-muted" style={{ fontSize: 10.5 }}>
+                低品闲置符印可一键熔炼返还灵石与灵萃（已佩戴受保护）：
+              </span>
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="gf-btn gf-btn-sm gf-btn-ghost"
+                  data-testid="btn-salvage-runes-r"
+                  disabled={batchRec.salvageableRRunesCount === 0}
+                  onClick={() => {
+                    const res = batchSalvageRunes('R');
+                    if (res.salvagedCount === 0) {
+                      guofengAudio.playClick();
+                      onNotify?.('暂无可熔炼的闲置 R 级符印');
+                      return;
+                    }
+                    guofengAudio.playRuneSalvage();
+                    onNotify?.(
+                      `熔炼 ${res.salvagedCount} 枚 R 符印：灵石+${res.spiritStones} · 灵萃+${res.artifactEssence}`
+                    );
+                  }}
+                >
+                  熔炼闲置 R ({batchRec.salvageableRRunesCount})
+                </button>
+                <button
+                  type="button"
+                  className="gf-btn gf-btn-sm gf-btn-ghost"
+                  data-testid="btn-salvage-runes-sr"
+                  disabled={batchRec.salvageableSRRunesCount === 0}
+                  onClick={() => {
+                    const res = batchSalvageRunes('SR');
+                    if (res.salvagedCount === 0) {
+                      guofengAudio.playClick();
+                      onNotify?.('暂无可熔炼的闲置 ≤SR 级符印');
+                      return;
+                    }
+                    guofengAudio.playRuneSalvage();
+                    onNotify?.(
+                      `熔炼 ${res.salvagedCount} 枚 ≤SR 符印：灵石+${res.spiritStones} · 灵萃+${res.artifactEssence}`
+                    );
+                  }}
+                >
+                  熔炼闲置 ≤SR ({batchRec.salvageableSRRunesCount})
                 </button>
               </div>
             </div>
@@ -986,6 +1184,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                   : undefined;
                 const setDef = eqRune ? RUNE_SET_MAP[eqRune.setId] : undefined;
                 const isSlotOpen = activeRuneSlot === slot;
+                const slotArtUrl = getRuneSlotArtUrl(slot);
 
                 return (
                   <button
@@ -1017,25 +1216,48 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                             : 'var(--text-secondary)',
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: 4,
+                          gap: 5,
+                          minWidth: 0,
                         }}
                       >
-                        {eqRune ? (
+                        {slotArtUrl ? (
                           <img
-                            src={getRuneSetArtUrl(eqRune.setId)}
-                            alt={setDef?.name ?? eqRune.setId}
+                            src={slotArtUrl}
+                            alt={slotMeta.label}
+                            loading="lazy"
                             style={{
-                              width: 16,
-                              height: 16,
-                              borderRadius: '50%',
+                              width: 22,
+                              height: 22,
+                              borderRadius: 6,
                               objectFit: 'cover',
-                              border: `1px solid ${setDef?.color ?? '#e6c278'}`,
+                              border: `1px solid ${
+                                eqRune
+                                  ? setDef?.color ?? '#e6c278'
+                                  : 'rgba(230,194,120,0.28)'
+                              }`,
+                              flexShrink: 0,
                             }}
                           />
                         ) : (
                           <RuneSlotIcon slot={slot} size={14} />
                         )}
-                        [{slotMeta.shortLabel}] {eqRune ? `${setDef?.name}` : slotMeta.label}
+                        {eqRune && (
+                          <img
+                            src={getRuneSetArtUrl(eqRune.setId)}
+                            alt={setDef?.name ?? eqRune.setId}
+                            style={{
+                              width: 14,
+                              height: 14,
+                              borderRadius: '50%',
+                              objectFit: 'cover',
+                              border: `1px solid ${setDef?.color ?? '#e6c278'}`,
+                              flexShrink: 0,
+                            }}
+                          />
+                        )}
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          [{slotMeta.shortLabel}] {eqRune ? `${setDef?.name}` : slotMeta.label}
+                        </span>
                       </span>
                       {eqRune && (
                         <span
@@ -1083,7 +1305,30 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                   }}
                 >
                   <div className="gf-panel-header" style={{ marginBottom: 0 }}>
-                    <span className="gf-muted" style={{ fontWeight: 700, color: 'var(--ink-gold)' }}>
+                    <span
+                      className="gf-muted"
+                      style={{
+                        fontWeight: 700,
+                        color: 'var(--ink-gold)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
+                    >
+                      {getRuneSlotArtUrl(activeRuneSlot) && (
+                        <img
+                          src={getRuneSlotArtUrl(activeRuneSlot)!}
+                          alt={slotMeta.label}
+                          loading="lazy"
+                          style={{
+                            width: 18,
+                            height: 18,
+                            borderRadius: 4,
+                            objectFit: 'cover',
+                            border: '1px solid rgba(230, 194, 120, 0.35)',
+                          }}
+                        />
+                      )}
                       {slotMeta.label}仓库 ({slotRunes.length} 枚)
                     </span>
                     <div style={{ display: 'flex', gap: 5 }}>

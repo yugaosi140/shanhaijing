@@ -23,7 +23,14 @@ import {
   getTodayDateString,
 } from '../state/gameActions';
 import { useGameStore } from '../state/gameStore';
-import { getRedDotSummary } from '../state/selectors';
+import {
+  encodeVersionedSaveCode,
+  getSaveDiagnostics,
+} from '../state/saveManager';
+import {
+  getBatchRecommendations,
+  getRedDotSummary,
+} from '../state/selectors';
 import type {
   AdventureEvent,
   BeastRole,
@@ -95,6 +102,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
     claimDailyCheckIn,
     exportSaveCode,
     importSaveCode,
+    recoverLatestSaveBackup,
     claimFastIdle,
     praySect,
     upgradeSectTech,
@@ -381,6 +389,34 @@ export const HomeHub: React.FC<ScreenProps> = ({
     }
   };
 
+  const handleExportV2Save = async () => {
+    guofengAudio.playClick();
+    const v2Code = encodeVersionedSaveCode(state);
+    setSaveCodeInput(v2Code);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(v2Code);
+      }
+      guofengAudio.playReward();
+      onNotify?.('已生成 SHJ2 校验存档码并尝试复制到剪贴板！');
+    } catch {
+      guofengAudio.playReward();
+      onNotify?.('已生成 SHJ2 校验存档码，可全选复制保存');
+    }
+  };
+
+  const handleRecoverBackup = () => {
+    const ok = recoverLatestSaveBackup();
+    if (!ok) {
+      guofengAudio.playClick();
+      onNotify?.('当前暂无可用的本地滚动备份');
+      return;
+    }
+    guofengAudio.playReward();
+    onNotify?.('已成功从本地最近滚动备份恢复存档！');
+    setSaveModalOpen(false);
+  };
+
   const handleImportSave = () => {
     guofengAudio.playClick();
     const trimmed = saveCodeInput.trim();
@@ -405,6 +441,53 @@ export const HomeHub: React.FC<ScreenProps> = ({
 
   const homeSceneUrl = getSceneArtUrl('home');
   const redDots = useMemo(() => getRedDotSummary(state, nowMs), [state, nowMs]);
+  const batchRec = useMemo(() => getBatchRecommendations(state), [state]);
+  const saveDiag = useMemo(
+    () => (saveModalOpen ? getSaveDiagnostics(state) : null),
+    [saveModalOpen, state]
+  );
+
+  const stewardAction = useMemo(() => {
+    if (pendingIdle.minutes >= 480) {
+      return {
+        label: `灵脉宝箱将满 (${idleMinutesDisplay}/720分)`,
+        cta: '一键收取',
+        onClick: () => {
+          handleClaimIdle();
+        },
+      };
+    }
+    if (batchRec.salvageableRRunesCount > 0 || batchRec.salvageableSRRunesCount > 0) {
+      const count = batchRec.salvageableSRRunesCount;
+      return {
+        label: `有 ${count} 枚闲置符印可一键熔炼换灵石`,
+        cta: '去熔炼',
+        onClick: () => {
+          guofengAudio.playTabSwitch();
+          setActiveTab('beasts');
+        },
+      };
+    }
+    if (batchRec.canQuickUpgradeFormation) {
+      return {
+        label: `出战阵容可一键均衡升 ${batchRec.quickUpgradeAffordableSteps} 级`,
+        cta: '去升级',
+        onClick: () => {
+          guofengAudio.playTabSwitch();
+          setActiveTab('formation');
+        },
+      };
+    }
+    return null;
+  }, [
+    pendingIdle.minutes,
+    idleMinutesDisplay,
+    batchRec.salvageableRRunesCount,
+    batchRec.salvageableSRRunesCount,
+    batchRec.canQuickUpgradeFormation,
+    batchRec.quickUpgradeAffordableSteps,
+    setActiveTab,
+  ]);
 
   return (
     <div className="screen-stack" data-testid="screen-home">
@@ -684,6 +767,24 @@ export const HomeHub: React.FC<ScreenProps> = ({
           存档码
         </button>
       </section>
+
+      {/* 山海灵枢管家轻提示条 */}
+      {stewardAction && (
+        <section className="smart-steward-strip" data-testid="smart-steward-strip">
+          <div className="smart-steward-text">
+            <SparkSealIcon size={13} />
+            <span>灵枢管家：{stewardAction.label}</span>
+          </div>
+          <button
+            type="button"
+            className="gf-btn gf-btn-sm gf-btn-gold"
+            data-testid="btn-steward-action"
+            onClick={stewardAction.onClick}
+          >
+            {stewardAction.cta}
+          </button>
+        </section>
+      )}
 
       {/* Live Idle Rewards Chest */}
       <section className="home-idle-box">
@@ -1178,8 +1279,31 @@ export const HomeHub: React.FC<ScreenProps> = ({
             </div>
 
             <div className="gf-muted">
-              复制下方 Base64 存档码即可跨设备保存进度；粘贴他人或备份存档码后点击导入即可恢复。
+              支持标准 Base64 码及带校验防篡改的 <strong style={{ color: 'var(--ink-gold-bright)' }}>SHJ2</strong> 存档码导入与备份恢复。
             </div>
+
+            {saveDiag && (
+              <div className="save-diagnostics-card" data-testid="save-diagnostics">
+                <div className="save-diagnostics-head">
+                  <span>存档体检 · v{saveDiag.version}</span>
+                  <span style={{ color: saveDiag.hasBackup1 || saveDiag.hasBackup2 ? '#6ce3c4' : 'var(--ink-gold)' }}>
+                    {saveDiag.hasBackup1 && saveDiag.hasBackup2
+                      ? '健康 · 双重本地备份'
+                      : saveDiag.hasBackup1 || saveDiag.hasBackup2
+                        ? '健康 · 已有本地备份'
+                        : '健康 · 尚无本地备份'}
+                  </span>
+                </div>
+                <div className="save-diagnostics-grid">
+                  <span>体积 {(saveDiag.estimatedByteSize / 1024).toFixed(1)} KB</span>
+                  <span>异兽 {saveDiag.beastCount}</span>
+                  <span>符印 {saveDiag.runeCount}</span>
+                  <span>预设 {saveDiag.presetCount}</span>
+                  <span>战报 {saveDiag.recentBattleCount}</span>
+                  <span>校验 {saveDiag.checksum}</span>
+                </div>
+              </div>
+            )}
 
             <textarea
               className="gf-textarea"
@@ -1208,6 +1332,26 @@ export const HomeHub: React.FC<ScreenProps> = ({
               >
                 <DownloadSealIcon size={14} />
                 导入存档
+              </button>
+
+              <button
+                type="button"
+                className="gf-btn gf-btn-sm gf-btn-ghost"
+                data-testid="btn-export-v2-save"
+                onClick={handleExportV2Save}
+              >
+                <CopySealIcon size={13} />
+                导出校验存档 (SHJ2)
+              </button>
+
+              <button
+                type="button"
+                className="gf-btn gf-btn-sm gf-btn-ghost"
+                data-testid="btn-recover-backup"
+                onClick={handleRecoverBackup}
+              >
+                <RefreshSealIcon size={13} />
+                恢复本地最近备份
               </button>
             </div>
           </div>

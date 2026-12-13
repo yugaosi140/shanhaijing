@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { guofengAudio } from '../audio';
 import {
   getBeastArtUrl,
@@ -7,6 +7,7 @@ import {
 } from '../assets/artManifest';
 import { renderBeastPortraitDataUrl } from '../canvas';
 import { BEAST_MAP } from '../data';
+import { getSummonRateBreakdown } from '../engine';
 import { useGameStore } from '../state/gameStore';
 import type { OwnedBeast, Rarity } from '../types/game';
 import { FACTION_LABELS, RARITY_COLORS } from './BeastCard';
@@ -41,6 +42,7 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
   const [isRitualShaking, setIsRitualShaking] = useState(false);
   const [reveal, setReveal] = useState<SummonRevealState | null>(null);
   const [buyModalOpen, setBuyModalOpen] = useState(false);
+  const [ratesOpen, setRatesOpen] = useState(false);
   const [eggImgFailed, setEggImgFailed] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -117,6 +119,10 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
   };
 
   const pityPct = Math.min(100, Math.round((state.pityCounter / 50) * 100));
+  const rateBreakdown = useMemo(
+    () => getSummonRateBreakdown(state.pityCounter),
+    [state.pityCounter]
+  );
   const altarSceneUrl = getSceneArtUrl('altar');
   const eggArtUrl = !eggImgFailed ? getItemArtUrl('primordialEgg') : '';
 
@@ -152,18 +158,31 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
             <div className="gf-muted">十连必出 SR+ · 50 抽保底 UR / SP 神兽</div>
           </div>
 
-          <button
-            type="button"
-            className="gf-btn gf-btn-sm gf-btn-ghost"
-            data-testid="btn-buy-eggs"
-            onClick={() => {
-              guofengAudio.playClick();
-              setBuyModalOpen(true);
-            }}
-          >
-            <PlusSealIcon size={13} />
-            仙玉购蛋
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            <button
+              type="button"
+              className="gf-btn gf-btn-sm gf-btn-ghost"
+              data-testid="btn-toggle-rates"
+              onClick={() => {
+                guofengAudio.playTabSwitch();
+                setRatesOpen((v) => !v);
+              }}
+            >
+              概率公示
+            </button>
+            <button
+              type="button"
+              className="gf-btn gf-btn-sm gf-btn-ghost"
+              data-testid="btn-buy-eggs"
+              onClick={() => {
+                guofengAudio.playClick();
+                setBuyModalOpen(true);
+              }}
+            >
+              <PlusSealIcon size={13} />
+              仙玉购蛋
+            </button>
+          </div>
         </div>
 
         <div className="altar-bagua-wrapper">
@@ -272,6 +291,36 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
         <div className="gf-muted" style={{ textAlign: 'center', position: 'relative', zIndex: 1 }}>
           当前持有异兽蛋：<strong style={{ color: 'var(--ink-gold-bright)' }}>{state.eggs}</strong> 枚 · 累计孵化 {state.totalSummons} 次
         </div>
+
+        {ratesOpen && (
+          <div className="summon-rates-panel" data-testid="summon-rates-panel">
+            <div className="summon-rates-head">
+              <span>太古契约概率公示</span>
+              <span style={{ color: rateBreakdown.isPityReady ? '#ff9b92' : 'var(--ink-jade-bright)' }}>
+                {rateBreakdown.isPityReady
+                  ? '下抽必出 UR / SP 天命神兽！'
+                  : `距 50 抽保底还剩 ${rateBreakdown.pullsRemaining} 抽`}
+              </span>
+            </div>
+            <div className="summon-rates-grid">
+              {[...rateBreakdown.entries].reverse().map((entry) => (
+                <div key={entry.rarity} className="summon-rate-cell">
+                  <span
+                    className="gf-badge"
+                    style={{
+                      background: RARITY_COLORS[entry.rarity].bg,
+                      color: '#fff',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {entry.rarity}
+                  </span>
+                  <span className="summon-rate-pct">{entry.percentage}%</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Reveal Grid */}

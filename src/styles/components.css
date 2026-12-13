@@ -1657,3 +1657,250 @@
   object-fit: cover;
   display: block;
 }
+
+/* === Round 3 Integration Polish === */
+.screen-stack,
+.gf-panel,
+.gf-modal {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* 1. 预设战阵条 */
+.formation-presets-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(230, 194, 120, 0.28);
+  background: rgba(22, 17, 13, 0.9);
+  min-width: 0;
+}
+
+.formation-preset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(230, 194, 120, 0.24);
+  background: rgba(34, 26, 20, 0.88);
+  min-width: 0;
+}
+
+/* 2. 战报 MVP 对比柱状图 */
+.battle-analytics-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(230, 194, 120, 0.28);
+  background: rgba(18, 14, 11, 0.92);
+  min-width: 0;
+}
+
+.battle-analytics-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.battle-analytics-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.battle-analytics-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e6c278, #d95d4a);
+  transition: width 0.28s ease;
+}
+
+.battle-mvp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #211508;
+  background: linear-gradient(135deg, #ffe29a, #e2a442);
+}
+
+/* 3. 512px 符印 / 遗物微徽章 */
+.rune-slot-thumb,
+.relic-art-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid rgba(230, 194, 120, 0.48);
+  background: radial-gradient(circle at 50% 45%, rgba(230, 194, 120, 0.14), rgba(12, 9, 7, 0.96));
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.rune-slot-thumb img,
+.relic-art-badge img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 4. 进化跃升卡 */
+.next-evo-preview-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(63, 184, 154, 0.42);
+  background: linear-gradient(145deg, rgba(22, 34, 30, 0.85), rgba(16, 13, 10, 0.94));
+  min-width: 0;
+}
+
+/* 5. 存档体检卡片 */
+.save-diagnostics-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(230, 194, 120, 0.32);
+  background: rgba(20, 15, 12, 0.92);
+  min-width: 0;
+}
+
+.save-diagnostics-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-gold-bright);
+  flex-wrap: wrap;
+}
+
+.save-diagnostics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.save-diagnostics-grid span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 6. 山海灵枢管家提示条 */
+.smart-steward-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(230, 194, 120, 0.45);
+  background: linear-gradient(90deg, rgba(44, 32, 18, 0.92), rgba(26, 20, 15, 0.94));
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  min-width: 0;
+}
+
+.smart-steward-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-gold-bright);
+  min-width: 0;
+  flex: 1;
+}
+
+.smart-steward-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 7. 祭坛概率公示网格 */
+.summon-rates-panel {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(230, 194, 120, 0.36);
+  background: rgba(16, 12, 10, 0.9);
+  min-width: 0;
+}
+
+.summon-rates-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-gold-bright);
+  flex-wrap: wrap;
+}
+
+.summon-rates-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.summon-rate-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 3px;
+  border-radius: 8px;
+  border: 1px solid rgba(230, 194, 120, 0.2);
+  background: rgba(28, 22, 17, 0.88);
+  min-width: 0;
+}
+
+.summon-rate-pct {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+@media (max-width: 430px) {
+  .save-diagnostics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .summon-rates-grid {
+    gap: 4px;
+  }
+
+  .summon-rate-pct {
+    font-size: 10px;
+  }
+}

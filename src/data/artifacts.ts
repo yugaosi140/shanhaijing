@@ -263,9 +263,13 @@ export function getSecretRealmStage(
   seed: number,
   difficulty: SecretRealmDifficulty = 'normal',
 ): ChapterStage {
-  const safeLayer = Math.max(0, Math.min(4, Math.floor(layer))) as 0 | 1 | 2 | 3 | 4;
-  const safeSeed = Math.abs(Math.floor(seed)) || 1;
-  const diffMeta = REALM_DIFFICULTY_META[difficulty] ?? REALM_DIFFICULTY_META.normal;
+  const safeLayer = Number.isFinite(layer)
+    ? (Math.max(0, Math.min(4, Math.floor(layer))) as 0 | 1 | 2 | 3 | 4)
+    : 0;
+  const safeSeed = Number.isFinite(seed) ? Math.abs(Math.floor(seed)) || 1 : 1;
+  const safeDifficulty: SecretRealmDifficulty =
+    REALM_DIFFICULTY_META[difficulty] ? difficulty : 'normal';
+  const diffMeta = REALM_DIFFICULTY_META[safeDifficulty];
   const pools = REALM_ENEMY_POOLS[safeLayer];
   const pool = pools[safeSeed % pools.length];
   const isBoss = kind === 'boss' || safeLayer === 4;
@@ -316,7 +320,7 @@ export function getSecretRealmStage(
   const baseJade = [40, isElite ? 85 : 60, isElite ? 115 : 85, isElite ? 150 : 110, 260];
 
   return {
-    id: `realm_${difficulty}_l${safeLayer}_${kind}_${safeSeed % 100}`,
+    id: `realm_${safeDifficulty}_l${safeLayer}_${kind}_${safeSeed % 100}`,
     chapterIndex: 101,
     chapterName: `洪荒秘境 · ${diffMeta.label}`,
     stageIndex: safeLayer + 1,
@@ -328,7 +332,7 @@ export function getSecretRealmStage(
       spiritStones: Math.round(baseStones[safeLayer] * diffMeta.rewardMult),
       beastExp: Math.round(baseExp[safeLayer] * diffMeta.rewardMult),
       jade: Math.round(baseJade[safeLayer] * diffMeta.rewardMult),
-      eggs: isBoss ? (difficulty === 'abyss' ? 3 : 2) : isElite ? 1 : undefined,
+      eggs: isBoss ? (safeDifficulty === 'abyss' ? 3 : 2) : isElite ? 1 : undefined,
     },
     idlePerMin: {
       spiritStones: 0,

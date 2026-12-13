@@ -687,9 +687,15 @@ const TOWER_POOLS: string[][] = [
   ['kunpeng', 'yinglong', 'zhulong', 'hundun', 'donghuangtaiyi', 'nuwa', 'houtu'],
 ];
 
+const TOWER_REALMS = ['玄岳境', '灵枢境', '瑶池境', '归墟境', '太荒境'] as const;
+
 export function getTowerStage(floor: number): ChapterStage {
-  const safeFloor = Math.max(1, Math.floor(floor));
+  const safeFloor = Number.isFinite(floor)
+    ? Math.max(1, Math.min(999, Math.floor(floor)))
+    : 1;
   const isBoss = safeFloor % 5 === 0;
+  const realmIdx = Math.floor((safeFloor - 1) / 10) % TOWER_REALMS.length;
+  const realmLabel = TOWER_REALMS[realmIdx];
   const tier = Math.min(TOWER_POOLS.length - 1, Math.floor((safeFloor - 1) / 10));
   const pool = TOWER_POOLS[tier];
   const level = Math.min(120, 3 + safeFloor * 2);
@@ -715,7 +721,7 @@ export function getTowerStage(floor: number): ChapterStage {
     chapterIndex: 99,
     chapterName: '昆仑镇妖塔',
     stageIndex: safeFloor,
-    name: `镇妖塔 第${safeFloor}层${isBoss ? '【守关妖王】' : ''}`,
+    name: `镇妖塔 第${safeFloor}层 · ${realmLabel}${isBoss ? '【守关妖王】' : ''}`,
     isBoss,
     backdrop,
     enemies,
@@ -792,7 +798,9 @@ const WORLD_BOSS_ROTATION: {
 
 export function getWorldBossStage(seed?: number): ChapterStage {
   const daySeed =
-    seed !== undefined ? Math.floor(seed) : Math.floor(Date.now() / 86400000);
+    seed !== undefined && Number.isFinite(seed)
+      ? Math.floor(seed)
+      : Math.floor(Date.now() / 86400000);
   const idx =
     ((daySeed % WORLD_BOSS_ROTATION.length) + WORLD_BOSS_ROTATION.length) %
     WORLD_BOSS_ROTATION.length;

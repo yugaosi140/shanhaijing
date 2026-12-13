@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBeastArtUrl, getSceneArtUrl } from '../assets/artManifest';
-import { guofengAudio } from '../audio';
+import { guofengAudio, playAudioForBattleEvent } from '../audio';
 import { BEAST_MAP } from '../data';
+import { analyzeBattle, generateBattleHighlights } from '../engine';
 import {
   ArenaIcon,
   BattlePauseIcon,
@@ -913,72 +914,61 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
   const eventIndexRef = useRef(0);
   const eventTimerRef = useRef(0.35);
   const canvasSizeRef = useRef({ width: 430, height: 560 });
+  const comboGaugeRef = useRef(hasActiveCombos ? 40 : 0);
+  const comboReadyPlayedRef = useRef(false);
 
-  // Compute combat summary stats & highlight events directly from snapshot.events
-  const combatSummary = useMemo(() => {
-    const unitNameByUid = new Map<string, string>();
-    for (const u of [...snapshot.initialAllies, ...snapshot.initialEnemies]) {
-      unitNameByUid.set(u.uid, u.name);
-    }
+  const allyUids = useMemo(
+    () => new Set(snapshot.initialAllies.map((u) => u.uid)),
+    [snapshot.initialAllies],
+  );
+  const isBossBattle = useMemo(
+    () =>
+      Boolean(
+        (title && /凶兽|妖王|妖尊/.test(title)) ||
+          (modeLabel && /凶兽|妖王|妖尊/.test(modeLabel)) ||
+          snapshot.initialEnemies.some((e) => e.rarity === 'SP'),
+      ),
+    [modeLabel, snapshot.initialEnemies, title],
+  );
 
-    const dmgByUid = new Map<string, number>();
-    const healByUid = new Map<string, number>();
-    const highlights: string[] = [];
-    for (const ev of snapshot.events) {
-      if (ev.type === 'damage') {
-        dmgByUid.set(ev.sourceUid, (dmgByUid.get(ev.sourceUid) ?? 0) + ev.amount);
-      } else if (ev.type === 'heal') {
-        healByUid.set(ev.sourceUid, (healByUid.get(ev.sourceUid) ?? 0) + ev.amount);
-      } else if (ev.type === 'combo_ult' && highlights.length < 10) {
-        const roundStr = ev.round ? `第${ev.round}回合` : '合击时刻';
-        highlights.push(
-          `${roundStr} · 上古合击「${ev.comboName}」(${ev.casterNames.join('·')})`,
-        );
-      } else if (ev.type === 'action' && ev.isUltimate && highlights.length < 10) {
-        const actorName = unitNameByUid.get(ev.actorUid) ?? '灵兽';
-        highlights.push(`第${ev.round}回合 · ${actorName} 释放必杀「${ev.skillName}」`);
-      } else if (ev.type === 'unit_ko' && highlights.length < 10) {
-        const targetName = unitNameByUid.get(ev.unitUid) ?? '异兽';
-        const killerName = ev.killerUid ? unitNameByUid.get(ev.killerUid) : undefined;
-        highlights.push(
-          killerName
-            ? `第${ev.round}回合 · ${killerName} 击败 ${targetName}`
-            : `第${ev.round}回合 · ${targetName} 退场`,
-        );
-      }
-    }
-    const allyRows = snapshot.initialAllies
-      .map((u) => {
-        const aiUrl = getBeastArtUrl(u.templateId);
-        const tpl = BEAST_MAP[u.templateId];
-        const avatarUrl =
-          aiUrl ??
-          (tpl && typeof document !== 'undefined'
-            ? renderBeastPortraitDataUrl(tpl, u.evolution, 64, u.skin ?? 'classic')
-            : '');
-        return {
-          uid: u.uid,
-          templateId: u.templateId,
-          name: u.name,
-          avatarUrl,
-          damage: dmgByUid.get(u.uid) ?? 0,
-          heal: healByUid.get(u.uid) ?? 0,
-          totalScore: (dmgByUid.get(u.uid) ?? 0) + (healByUid.get(u.uid) ?? 0),
-        };
-      })
-      .sort((a, b) => b.totalScore - a.totalScore);
+  const analytics = useMemo(() => analyzeBattle(snapshot), [snapshot]);
+  const battleHighlights = useMemo(
+    () => generateBattleHighlights(snapshot),
+    [snapshot],
+  );
 
-    const maxScore = Math.max(1, ...allyRows.map((r) => r.totalScore));
-    const mvpUid = allyRows[0]?.uid ?? null;
-
-    const koAllies = new Set(
-      snapshot.events
-        .filter((e): e is Extract<BattleEvent, { type: 'unit_ko' }> => e.type === 'unit_ko')
-        .map((e) => e.unitUid),
+  const allyAnalyticsRows = useMemo(() => {
+    const sorted = [...analytics.allies].sort((a, b) => b.mvpScore - a.mvpScore);
+    const maxContribution = Math.max(
+      1,
+      ...sorted.map((u) => u.damageDealt + u.healingDone + u.shieldGranted),
     );
-    const survivingAllies = snapshot.initialAllies.filter((u) => !koAllies.has(u.uid)).length;
-    return { allyRows, survivingAllies, maxScore, mvpUid, highlights };
-  }, [snapshot]);
+    const survivingAllies = sorted.filter((u) => u.survived).length;
+    const rows = sorted.map((u) => {
+      const initial = snapshot.initialAllies.find((a) => a.uid === u.uid);
+      const aiUrl = getBeastArtUrl(u.templateId);
+      const tpl = BEAST_MAP[u.templateId];
+      const avatarUrl =
+        aiUrl ??
+        (tpl && initial && typeof document !== 'undefined'
+          ? renderBeastPortraitDataUrl(
+              tpl,
+              initial.evolution,
+              64,
+              initial.skin ?? 'classic',
+            )
+          : '');
+      return {
+        ...u,
+        avatarUrl,
+      };
+    });
+    return {
+      rows,
+      maxContribution,
+      survivingAllies,
+    };
+  }, [analytics.allies, snapshot.initialAllies]);
 
   const initUnits = useCallback(() => {
     preloadImage(getSceneArtUrl(snapshot.backdrop));
@@ -1006,13 +996,48 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
     eventIndexRef.current = 0;
     eventTimerRef.current = 0.35;
     vfxRef.current.clear();
-    setComboGauge(hasActiveCombos ? 40 : 0);
+    const initialGauge = hasActiveCombos ? 40 : 0;
+    comboGaugeRef.current = initialGauge;
+    comboReadyPlayedRef.current = false;
+    setComboGauge(initialGauge);
   }, [hasActiveCombos, snapshot]);
+
+  const advanceComboGauge = useCallback(
+    (delta: number, fastForward: boolean) => {
+      if (!hasActiveCombos) return;
+      const prev = comboGaugeRef.current;
+      const next = Math.min(100, prev + delta);
+      comboGaugeRef.current = next;
+      setComboGauge(next);
+      if (
+        !fastForward &&
+        prev < 100 &&
+        next >= 100 &&
+        !comboReadyPlayedRef.current
+      ) {
+        comboReadyPlayedRef.current = true;
+        try {
+          guofengAudio.playComboChargeReady();
+        } catch {
+          // Safe no-op in headless/test environment
+        }
+      }
+    },
+    [hasActiveCombos],
+  );
 
   const processEvent = useCallback(
     (ev: BattleEvent, fastForward: boolean): number => {
       const units = unitsRef.current;
       const vfx = vfxRef.current;
+
+      if (!fastForward) {
+        playAudioForBattleEvent(ev, {
+          allyUids,
+          isBoss: isBossBattle,
+          speedMult: speedRef.current,
+        });
+      }
 
       switch (ev.type) {
         case 'round_start': {
@@ -1032,9 +1057,9 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
         case 'action': {
           const actor = units.get(ev.actorUid);
           if (actor) {
-            actor.rage = ev.isUltimate ? 0 : Math.min(actor.maxRage, actor.rage + 25);
-            if (hasActiveCombos && actor.side === 'ally') {
-              setComboGauge((prev) => Math.min(100, prev + 20));
+            actor.rage = ev.isUltimate ? 0 : Math.min(actor.maxRage, actor.rage + 35);
+            if (actor.side === 'ally') {
+              advanceComboGauge(20, fastForward);
             }
             if (!fastForward) {
               const firstTarget = ev.targetUids.length > 0 ? units.get(ev.targetUids[0]) : undefined;
@@ -1094,11 +1119,6 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
               setActionLog(
                 `${actor.name} 施展${ev.isUltimate ? '奥义' : ''}「${ev.skillName}」`,
               );
-              try {
-                guofengAudio.playSkill(ev.vfxStyle, ev.isUltimate);
-              } catch {
-                // Safe no-op in headless/test environment
-              }
             }
           }
           return ev.isUltimate ? 0.55 : 0.32;
@@ -1108,8 +1128,8 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
           if (target) {
             target.hp = ev.targetHpAfter;
             target.shield = ev.targetShieldAfter;
-            if (hasActiveCombos && target.side === 'ally') {
-              setComboGauge((prev) => Math.min(100, prev + 10));
+            if (target.side === 'ally') {
+              advanceComboGauge(10, fastForward);
             }
             if (!fastForward) {
               target.animState = 'hit';
@@ -1129,11 +1149,6 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                 vfx.triggerShake(6.5, 200);
                 vfx.triggerHitStop(45);
               }
-              try {
-                guofengAudio.playHit(ev.isCrit);
-              } catch {
-                // Safe no-op
-              }
             }
           }
           return 0.14;
@@ -1150,11 +1165,6 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                 `+${ev.amount.toLocaleString('zh-CN')}`,
                 'heal',
               );
-              try {
-                (guofengAudio as { playHeal?: () => void }).playHeal?.();
-              } catch {
-                // Safe no-op
-              }
             }
           }
           return 0.14;
@@ -1171,24 +1181,6 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                 `护盾 +${ev.amount.toLocaleString('zh-CN')}`,
                 'shield',
               );
-              try {
-                const ga = guofengAudio as {
-                  playShield?: () => void;
-                  playArtifactCast?: () => void;
-                };
-                if (
-                  ev.round === 1 &&
-                  artifactName &&
-                  ev.targetUid.startsWith('ally_') &&
-                  ev.sourceUid === ev.targetUid
-                ) {
-                  ga.playArtifactCast?.();
-                } else {
-                  ga.playShield?.();
-                }
-              } catch {
-                // Safe no-op
-              }
             }
           }
           return 0.12;
@@ -1200,19 +1192,6 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
             if (!fastForward) {
               const label = BUFF_LABELS[ev.kind] ?? ev.kind;
               vfx.spawnFloatingText(target.baseX, target.baseY - 34, label, 'status');
-              try {
-                const ga = guofengAudio as {
-                  playBuff?: () => void;
-                  playDebuff?: () => void;
-                };
-                if (ev.kind === 'buff_atk' || ev.kind === 'buff_def') {
-                  ga.playBuff?.();
-                } else {
-                  ga.playDebuff?.();
-                }
-              } catch {
-                // Safe no-op
-              }
             }
           }
           return 0.1;
@@ -1234,11 +1213,6 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                 `${ev.kind === 'burn' ? '灼烧' : '毒伤'} -${ev.amount}`,
                 'dot',
               );
-              try {
-                (guofengAudio as { playDotTick?: () => void }).playDotTick?.();
-              } catch {
-                // Safe no-op
-              }
             }
           }
           return 0.14;
@@ -1252,16 +1226,13 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
             if (!fastForward) {
               vfx.spawnKoScatter(target.baseX, target.baseY);
               setActionLog(`${target.name} 力竭退场！`);
-              try {
-                (guofengAudio as { playKoImpact?: () => void }).playKoImpact?.();
-              } catch {
-                // Safe no-op
-              }
             }
           }
           return 0.25;
         }
         case 'combo_ult': {
+          comboGaugeRef.current = 0;
+          comboReadyPlayedRef.current = false;
           setComboGauge(0);
           if (!fastForward) {
             const { width, height } = canvasSizeRef.current;
@@ -1318,11 +1289,6 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
             setActionLog(
               `上古合击「${ev.comboName}」(${ev.casterNames.join('·')}) 破空降临！`,
             );
-            try {
-              (guofengAudio as { playComboUltimate?: () => void }).playComboUltimate?.();
-            } catch {
-              // Safe no-op
-            }
           }
           return 0.85;
         }
@@ -1332,17 +1298,11 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
           const { width, height } = canvasSizeRef.current;
           vfx.spawnCelebrationPetals(width, height, ev.winner === 'ally');
           setActionLog(ev.winner === 'ally' ? '大胜而归，凯旋山海！' : '惜败退场，重整旗鼓！');
-          try {
-            if (ev.winner === 'ally') guofengAudio.playVictory();
-            else guofengAudio.playDefeat();
-          } catch {
-            // Safe no-op
-          }
           return 0.4;
         }
       }
     },
-    [hasActiveCombos],
+    [advanceComboGauge, allyUids, isBossBattle],
   );
 
   const handleSkip = useCallback(() => {
@@ -1357,22 +1317,54 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
       finishedRef.current = true;
       const { width, height } = canvasSizeRef.current;
       vfxRef.current.spawnCelebrationPetals(width, height, snapshot.winner === 'ally');
-      try {
-        if (snapshot.winner === 'ally') guofengAudio.playVictory();
-        else guofengAudio.playDefeat();
-      } catch {
-        // Safe no-op
-      }
+    }
+    try {
+      guofengAudio.setBattleTension(0);
+      if (snapshot.winner === 'ally') guofengAudio.playVictory();
+      else guofengAudio.playDefeat();
+    } catch {
+      // Safe no-op
     }
   }, [processEvent, snapshot.events, snapshot.winner]);
 
+  const handleReplay = useCallback(() => {
+    try {
+      guofengAudio.setBattleTension(0);
+    } catch {
+      // Safe no-op
+    }
+    setFinished(false);
+    finishedRef.current = false;
+    setShowHighlights(false);
+    setPaused(false);
+    pausedRef.current = false;
+    setCurrentRound(1);
+    setActionLog('灵兽列阵完毕，大战将启！');
+    initUnits();
+  }, [initUnits]);
+
   const handleFinishConfirm = useCallback(() => {
+    try {
+      guofengAudio.setBattleTension(0);
+    } catch {
+      // Safe no-op
+    }
     if (!completedSentRef.current) {
       completedSentRef.current = true;
       onComplete(snapshot);
     }
     onClose();
   }, [onClose, onComplete, snapshot]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        guofengAudio.setBattleTension(0);
+      } catch {
+        // Safe no-op
+      }
+    };
+  }, []);
 
   useEffect(() => {
     initUnits();
@@ -1933,13 +1925,14 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
               >
                 <div style={{ fontSize: '10px', color: '#8a7c66' }}>存活异兽</div>
                 <div style={{ fontSize: '14px', fontWeight: 700, color: '#6ce3c4' }}>
-                  {combatSummary.survivingAllies}/{snapshot.initialAllies.length}
+                  {allyAnalyticsRows.survivingAllies}/{snapshot.initialAllies.length}
                 </div>
               </div>
             </div>
 
-            {/* Unit Combat Contribution Breakdown with MVP & Output Bars */}
+            {/* Unit Combat Contribution Breakdown with MVP, Damage/Heal/Shield Bars & Turning Point */}
             <div
+              data-testid="battle-analytics-panel"
               style={{
                 background: 'rgba(14, 11, 9, 0.78)',
                 border: '1px solid rgba(230, 194, 120, 0.2)',
@@ -1948,6 +1941,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '8px',
+                minWidth: 0,
               }}
             >
               <div
@@ -1957,15 +1951,73 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                   fontWeight: 700,
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '5px',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '6px',
                 }}
               >
-                <SparkSealIcon size={13} color="#e6c278" />
-                <span>本场MVP与输出统计</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <SparkSealIcon size={13} color="#e6c278" />
+                  <span>战报输出 / 治疗 / 承盾对比</span>
+                </span>
+                <span
+                  style={{
+                    fontSize: '10px',
+                    padding: '1px 6px',
+                    borderRadius: '999px',
+                    background: 'rgba(230, 194, 120, 0.14)',
+                    border: '1px solid rgba(230, 194, 120, 0.3)',
+                    color: '#e6c278',
+                    fontWeight: 600,
+                  }}
+                >
+                  转折: 第{analytics.turningPointRound}回合
+                </span>
               </div>
-              {combatSummary.allyRows.slice(0, 5).map((row) => {
-                const isMvp = row.uid === combatSummary.mvpUid && row.totalScore > 0;
-                const pct = Math.max(6, Math.round((row.totalScore / combatSummary.maxScore) * 100));
+
+              {(analytics.totalHealing > 0 || analytics.totalShields > 0 || analytics.totalCrits > 0) && (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '6px',
+                    fontSize: '10px',
+                    color: '#c9bba2',
+                  }}
+                >
+                  <span>暴击 {analytics.totalCrits}</span>
+                  <span>· 绝技 {analytics.totalUlts}</span>
+                  {analytics.totalHealing > 0 && (
+                    <span style={{ color: '#6ce3c4' }}>
+                      · 总治疗 {analytics.totalHealing.toLocaleString('zh-CN')}
+                    </span>
+                  )}
+                  {analytics.totalShields > 0 && (
+                    <span style={{ color: '#8ad4ff' }}>
+                      · 总护盾 {analytics.totalShields.toLocaleString('zh-CN')}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {allyAnalyticsRows.rows.slice(0, 5).map((row) => {
+                const isMvp = row.uid === analytics.mvpAllyUid && row.mvpScore > 0;
+                const totalContrib = row.damageDealt + row.healingDone + row.shieldGranted;
+                const dmgPct =
+                  totalContrib > 0
+                    ? Math.round((row.damageDealt / allyAnalyticsRows.maxContribution) * 100)
+                    : 0;
+                const healPct =
+                  totalContrib > 0
+                    ? Math.round((row.healingDone / allyAnalyticsRows.maxContribution) * 100)
+                    : 0;
+                const shieldPct =
+                  totalContrib > 0
+                    ? Math.round((row.shieldGranted / allyAnalyticsRows.maxContribution) * 100)
+                    : 0;
+                const ensuredMinPct =
+                  totalContrib > 0 && dmgPct + healPct + shieldPct < 6 ? 6 : 0;
+
                 return (
                   <div
                     key={row.uid}
@@ -1973,6 +2025,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       gap: '8px',
+                      minWidth: 0,
                     }}
                   >
                     {row.avatarUrl && (
@@ -2007,11 +2060,20 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
+                          gap: '6px',
                           fontSize: '12px',
                           color: '#f6eedc',
                         }}
                       >
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 600, minWidth: 0 }}>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            fontWeight: 600,
+                            minWidth: 0,
+                          }}
+                        >
                           {isMvp && (
                             <span
                               style={{
@@ -2031,31 +2093,85 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                               <span>MVP</span>
                             </span>
                           )}
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.name}</span>
+                          <span
+                            style={{
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {row.name}
+                          </span>
                         </span>
-                        <span style={{ color: '#c9bba2', fontSize: '11px', flexShrink: 0 }}>
-                          伤 {row.damage.toLocaleString('zh-CN')}
-                          {row.heal > 0 ? ` · 疗 ${row.heal.toLocaleString('zh-CN')}` : ''}
+                        <span
+                          style={{
+                            color: '#c9bba2',
+                            fontSize: '10px',
+                            flexShrink: 0,
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          伤 {row.damageDealt.toLocaleString('zh-CN')}
+                          {row.healingDone > 0
+                            ? ` · 疗 ${row.healingDone.toLocaleString('zh-CN')}`
+                            : ''}
+                          {row.shieldGranted > 0
+                            ? ` · 盾 ${row.shieldGranted.toLocaleString('zh-CN')}`
+                            : ''}
                         </span>
                       </div>
                       <div
                         style={{
-                          height: '5px',
+                          height: '6px',
                           borderRadius: '999px',
                           background: 'rgba(255, 255, 255, 0.08)',
                           overflow: 'hidden',
+                          display: 'flex',
                         }}
                       >
-                        <div
-                          style={{
-                            width: `${pct}%`,
-                            height: '100%',
-                            borderRadius: '999px',
-                            background: isMvp
-                              ? 'linear-gradient(90deg, #e6c278, #ffcf56)'
-                              : 'linear-gradient(90deg, #3fb89a, #6ce3c4)',
-                          }}
-                        />
+                        {(dmgPct > 0 || ensuredMinPct > 0) && (
+                          <div
+                            style={{
+                              width: `${Math.max(dmgPct, ensuredMinPct)}%`,
+                              height: '100%',
+                              background: isMvp
+                                ? 'linear-gradient(90deg, #e6c278, #ffcf56)'
+                                : 'linear-gradient(90deg, #c9882c, #e6c278)',
+                            }}
+                          />
+                        )}
+                        {healPct > 0 && (
+                          <div
+                            style={{
+                              width: `${healPct}%`,
+                              height: '100%',
+                              background: 'linear-gradient(90deg, #3fb89a, #6ce3c4)',
+                            }}
+                          />
+                        )}
+                        {shieldPct > 0 && (
+                          <div
+                            style={{
+                              width: `${shieldPct}%`,
+                              height: '100%',
+                              background: 'linear-gradient(90deg, #4b8ec8, #8ad4ff)',
+                            }}
+                          />
+                        )}
+                      </div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          fontSize: '9.5px',
+                          color: '#8a7c66',
+                        }}
+                      >
+                        <span>
+                          承伤 {row.damageTaken.toLocaleString('zh-CN')} · 暴击 {row.critsLanded} · 击杀 {row.kills}
+                        </span>
+                        <span>{row.survived ? `余血 ${row.hpRemainingPct}%` : '已阵亡'}</span>
                       </div>
                     </div>
                   </div>
@@ -2063,8 +2179,8 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
               })}
             </div>
 
-            {/* Collapsible 战况简报 (Top Ultimates & KOs) */}
-            {combatSummary.highlights.length > 0 && (
+            {/* Collapsible 战况简报 (generateBattleHighlights) */}
+            {battleHighlights.length > 0 && (
               <div
                 style={{
                   background: 'rgba(14, 11, 9, 0.65)',
@@ -2087,7 +2203,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                     color: '#e6c278',
                   }}
                 >
-                  <span>战况简报 ({combatSummary.highlights.length})</span>
+                  <span>战况简报 ({battleHighlights.length})</span>
                   <span>{showHighlights ? '收起 ▲' : '展开 ▼'}</span>
                 </button>
                 {showHighlights && (
@@ -2103,7 +2219,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                       color: '#c9bba2',
                     }}
                   >
-                    {combatSummary.highlights.map((line, idx) => (
+                    {battleHighlights.map((line, idx) => (
                       <div key={idx}>• {line}</div>
                     ))}
                   </div>
@@ -2111,31 +2227,58 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
               </div>
             )}
 
-            <button
-              type="button"
-              data-testid="btn-battle-continue"
-              onClick={handleFinishConfirm}
-              style={{
-                width: '100%',
-                padding: '11px 14px',
-                borderRadius: '10px',
-                background: isVictory
-                  ? 'linear-gradient(90deg, #b8883b, #e6c278, #b8883b)'
-                  : 'linear-gradient(90deg, #8f2d27, #c94038)',
-                color: isVictory ? '#181109' : '#fff6eb',
-                fontFamily: 'var(--font-serif)',
-                fontSize: '15px',
-                fontWeight: 700,
-                letterSpacing: '0.1em',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-              }}
-            >
-              <ShieldAuraIcon size={15} />
-              <span>{isVictory ? '凯旋领赏' : '重整旗鼓'}</span>
-            </button>
+            <div style={{ display: 'flex', gap: '8px', minWidth: 0 }}>
+              <button
+                type="button"
+                data-testid="btn-battle-replay"
+                onClick={handleReplay}
+                style={{
+                  padding: '11px 12px',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(230, 194, 120, 0.45)',
+                  background: 'rgba(38, 29, 22, 0.92)',
+                  color: '#ffe19c',
+                  fontFamily: 'var(--font-serif)',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '4px',
+                  flexShrink: 0,
+                }}
+              >
+                <BattlePlayIcon size={13} />
+                <span>重播本战</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="btn-battle-continue"
+                onClick={handleFinishConfirm}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '11px 14px',
+                  borderRadius: '10px',
+                  background: isVictory
+                    ? 'linear-gradient(90deg, #b8883b, #e6c278, #b8883b)'
+                    : 'linear-gradient(90deg, #8f2d27, #c94038)',
+                  color: isVictory ? '#181109' : '#fff6eb',
+                  fontFamily: 'var(--font-serif)',
+                  fontSize: '15px',
+                  fontWeight: 700,
+                  letterSpacing: '0.1em',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                <ShieldAuraIcon size={15} />
+                <span>{isVictory ? '凯旋领赏' : '重整旗鼓'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

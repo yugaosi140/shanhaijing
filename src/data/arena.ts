@@ -100,7 +100,7 @@ export const ARENA_RIVALS: ArenaRival[] = [
     backdrop: 'xishan',
     enemies: [
       { templateId: 'taowu', level: 23, stars: 3, evolution: 1, slotIndex: 0, statScale: 1.2 },
-      { templateId: 'yingzhao', level: 23, stars: 3, evolution: 1, slotIndex: 1, statScale: 1.18 },
+      { templateId: 'xingtian', level: 23, stars: 3, evolution: 1, slotIndex: 1, statScale: 1.18 },
       { templateId: 'qiongqi', level: 24, stars: 3, evolution: 2, slotIndex: 2, statScale: 1.24 },
       { templateId: 'baihu', level: 24, stars: 3, evolution: 2, slotIndex: 3, statScale: 1.24 },
       { templateId: 'rushou', level: 23, stars: 3, evolution: 1, slotIndex: 4, statScale: 1.2 },
@@ -251,18 +251,21 @@ export const SECT_TECH_META: {
 ];
 
 export function getArenaStageFromRival(rival: ArenaRival): ChapterStage {
+  const safeRank = Number.isFinite(rival.rankTarget)
+    ? Math.max(1, Math.min(500, Math.floor(rival.rankTarget)))
+    : 500;
   return {
     id: `arena_${rival.id}`,
     chapterIndex: 102,
     chapterName: '山海演武台',
-    stageIndex: rival.rankTarget,
+    stageIndex: safeRank,
     name: `${rival.tier} · ${rival.name}`,
-    isBoss: rival.rankTarget <= 12,
+    isBoss: safeRank <= 12,
     backdrop: rival.backdrop,
     enemies: rival.enemies,
     rewards: {
-      spiritStones: 350 + Math.round((500 - rival.rankTarget) * 2.5),
-      beastExp: 250 + Math.round((500 - rival.rankTarget) * 1.8),
+      spiritStones: 350 + Math.round((500 - safeRank) * 2.5),
+      beastExp: 250 + Math.round((500 - safeRank) * 1.8),
       jade: rival.rewardJade,
     },
     idlePerMin: {
