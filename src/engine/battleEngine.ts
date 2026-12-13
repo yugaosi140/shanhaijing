@@ -39,6 +39,7 @@ export interface SimulateBattleOptions {
     equippedRunes: Record<string, Partial<Record<RuneSlot, string>>>;
   };
   sectTech?: SectTechState | null;
+  allySlotIndices?: number[];
 }
 
 const MAX_ROUNDS = 15;
@@ -332,7 +333,15 @@ export function simulateBattle(
   const activeCombos = getActiveCombos(deployedAllies);
 
   const allyUnits: SimUnit[] = deployedAllies.map((beast, idx) =>
-    createSimUnit(beast, 'ally', idx, codexCount, allyBonds, 1, options),
+    createSimUnit(
+      beast,
+      'ally',
+      options?.allySlotIndices?.[idx] ?? idx,
+      codexCount,
+      allyBonds,
+      1,
+      options,
+    ),
   );
 
   const enemyOwned: OwnedBeast[] = stage.enemies.slice(0, 5).map((spec, idx) => ({

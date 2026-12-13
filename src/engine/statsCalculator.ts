@@ -233,6 +233,7 @@ export function computeTeamPower(
     equippedRunes: Record<string, Partial<Record<RuneSlot, string>>>;
   },
   sectTech?: SectTechState | null,
+  slotIndices?: number[],
 ): number {
   if (beasts.length === 0) return 0;
   const activeBonds = getActiveBonds(beasts);
@@ -240,6 +241,7 @@ export function computeTeamPower(
     const beastRunes = runeData
       ? getBeastEquippedRunes(beast.uid, runeData.runes, runeData.equippedRunes)
       : undefined;
+    const slotIndex = slotIndices?.[idx] ?? idx;
     return (
       sum +
       computeBeastStats(
@@ -249,7 +251,7 @@ export function computeTeamPower(
         equippedArtifact,
         realmRelics,
         stance,
-        idx,
+        slotIndex,
         beastRunes,
         sectTech,
       ).power
