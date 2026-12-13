@@ -1,4 +1,4 @@
-# 山海经异兽录 H5
+# 山海经
 
 东方玄幻国风（水墨鎏金）竖屏放置养成与 5v5 策略对战 H5 游戏，基于 React 18、TypeScript、HTML5 Canvas 2D 与零依赖 Web Audio API 打造。
 

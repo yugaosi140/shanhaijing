@@ -1,10 +1,10 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title 山海经异兽录 H5 启动器
+title 山海经 启动器
 
 echo ==========================================
-echo        山海经异兽录 H5 - 本地启动器
+echo          山海经 - 本地启动器
 echo ==========================================
 
 if not exist "node_modules" (

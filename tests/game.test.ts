@@ -93,7 +93,7 @@ function makeBeast(
   };
 }
 
-describe('山海经异兽录 Data Integrity', () => {
+describe('山海经 Data Integrity', () => {
   it('has all 32 iconic beasts with valid skills in SKILL_MAP and 4 evolution stages', () => {
     expect(BEASTS).toHaveLength(32);
     const seenIds = new Set<string>();

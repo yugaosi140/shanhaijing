@@ -156,19 +156,29 @@ const GameShell: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [ensureAudioUnlocked, setActiveTab]);
 
-  const deployedBeasts = useMemo(() => {
+  const deployedEntries = useMemo(() => {
     const beastByUid = new Map(state.beasts.map((b) => [b.uid, b]));
-    const list: OwnedBeast[] = [];
-    for (const uid of state.formation) {
-      if (!uid) continue;
+    const entries: { beast: OwnedBeast; slotIndex: number }[] = [];
+    state.formation.forEach((uid, slotIndex) => {
+      if (!uid) return;
       const found = beastByUid.get(uid);
-      if (found) list.push(found);
+      if (found) entries.push({ beast: found, slotIndex });
+    });
+    if (entries.length === 0 && state.beasts.length > 0) {
+      entries.push({ beast: state.beasts[0], slotIndex: 0 });
     }
-    if (list.length === 0 && state.beasts.length > 0) {
-      list.push(state.beasts[0]);
-    }
-    return list;
+    return entries;
   }, [state.beasts, state.formation]);
+
+  const deployedBeasts = useMemo(
+    () => deployedEntries.map((entry) => entry.beast),
+    [deployedEntries]
+  );
+
+  const allySlotIndices = useMemo(
+    () => deployedEntries.map((entry) => entry.slotIndex),
+    [deployedEntries]
+  );
 
   const equippedArtifact = useMemo(
     () => getEquippedArtifactParam(state),
@@ -191,7 +201,8 @@ const GameShell: React.FC = () => {
         undefined,
         activeStance,
         runeData,
-        state.sectTech
+        state.sectTech,
+        allySlotIndices
       ),
     [
       deployedBeasts,
@@ -200,6 +211,7 @@ const GameShell: React.FC = () => {
       activeStance,
       runeData,
       state.sectTech,
+      allySlotIndices,
     ]
   );
 
@@ -236,9 +248,12 @@ const GameShell: React.FC = () => {
         {
           equippedArtifact,
           realmRelics,
+          realmHpBonusPct:
+            config.mode === 'realm' ? state.secretRealm?.hpBonusPct ?? 0 : 0,
           stance: activeStance,
           runeData,
           sectTech: state.sectTech,
+          allySlotIndices,
         }
       );
 
@@ -268,6 +283,7 @@ const GameShell: React.FC = () => {
     },
     [
       activeStance,
+      allySlotIndices,
       deployedBeasts,
       ensureAudioUnlocked,
       equippedArtifact,
@@ -380,7 +396,7 @@ const GameShell: React.FC = () => {
           <div className="top-hud-title-row">
             <div className="brand-seal">
               <span className="brand-seal-badge">山</span>
-              <span className="brand-title-text">山海经异兽录</span>
+              <span className="brand-title-text">山海经</span>
             </div>
             <div className="top-hud-actions">
               <div className="power-pill" title="出战总战力">
