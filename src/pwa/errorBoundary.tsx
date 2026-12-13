@@ -1,10 +1,23 @@
 import React from 'react';
 
+const SAVE_STORAGE_KEY = 'shanhai_beasts_h5_save_v1';
+const SAVE_BACKUP_KEYS = [
+  'shanhai_beasts_h5_backup_1',
+  'shanhai_beasts_h5_backup_2',
+] as const;
+const SAVE_CODE_V2_PREFIX = 'SHJ2:';
+
 interface ErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
   copied: boolean;
   confirmPurge: boolean;
+  restoreError: string;
+}
+
+interface SnapshotBackup {
+  key: (typeof SAVE_BACKUP_KEYS)[number];
+  raw: string;
 }
 
 function encodeUtf8Base64(str: string): string {
@@ -16,16 +29,88 @@ function encodeUtf8Base64(str: string): string {
   return btoa(binary);
 }
 
+/** Computes the same 32-bit FNV-1a hex checksum as `saveManager.computeSaveChecksum`. */
+function computeSaveChecksum(payload: string): string {
+  const bytes = new TextEncoder().encode(payload);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i++) {
+    hash ^= bytes[i];
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+function encodeVersionedRescueCode(rawJson: string): string {
+  const base64 = encodeUtf8Base64(rawJson);
+  const checksum = computeSaveChecksum(base64);
+  return `${SAVE_CODE_V2_PREFIX}${checksum}:${base64}`;
+}
+
+function isPlausibleSaveJson(raw: string): boolean {
+  try {
+    const trimmed = raw.trim();
+    if (!trimmed.startsWith('{')) return false;
+    const parsed: unknown = JSON.parse(trimmed);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    const obj = parsed as Record<string, unknown>;
+    return (
+      typeof obj.version === 'number' &&
+      Array.isArray(obj.beasts) &&
+      obj.beasts.length > 0 &&
+      Array.isArray(obj.formation) &&
+      obj.formation.length === 5
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isValidJsonObject(raw: string): boolean {
+  try {
+    const trimmed = raw.trim();
+    if (!trimmed.startsWith('{')) return false;
+    const parsed: unknown = JSON.parse(trimmed);
+    return Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed));
+  } catch {
+    return false;
+  }
+}
+
+function findLatestValidBackup(): SnapshotBackup | null {
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  for (const key of SAVE_BACKUP_KEYS) {
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (raw && isPlausibleSaveJson(raw)) {
+        return { key, raw };
+      }
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 function findSavePayload(): string | null {
   if (typeof window === 'undefined' || !window.localStorage) return null;
   try {
+    const primary = window.localStorage.getItem(SAVE_STORAGE_KEY);
+    if (primary && isPlausibleSaveJson(primary)) {
+      return encodeVersionedRescueCode(primary);
+    }
+
+    const backup = findLatestValidBackup();
+    if (backup) {
+      return encodeVersionedRescueCode(backup.raw);
+    }
+
     for (let i = 0; i < window.localStorage.length; i++) {
       const key = window.localStorage.key(i);
       if (!key) continue;
       if (key.includes('shanhai') || key.includes('save') || key.includes('beast')) {
         const val = window.localStorage.getItem(key);
-        if (val && val.trim().startsWith('{')) {
-          return encodeUtf8Base64(val);
+        if (val && isValidJsonObject(val)) {
+          return encodeVersionedRescueCode(val);
         }
       }
     }
@@ -46,6 +131,7 @@ export class ShanhaiErrorBoundary extends React.Component<
       errorMessage: '',
       copied: false,
       confirmPurge: false,
+      restoreError: '',
     };
   }
 
@@ -72,6 +158,20 @@ export class ShanhaiErrorBoundary extends React.Component<
       }
     } catch {
       // Fallback ignored if clipboard permission denied
+    }
+  };
+
+  private handleRestoreSnapshot = () => {
+    const snapshot = findLatestValidBackup();
+    if (!snapshot || typeof window === 'undefined' || !window.localStorage) {
+      this.setState({ restoreError: '未找到可恢复的本地快照' });
+      return;
+    }
+    try {
+      window.localStorage.setItem(SAVE_STORAGE_KEY, snapshot.raw);
+      window.location.reload();
+    } catch {
+      this.setState({ restoreError: '写回本地存档失败，请先复制 SHJ2 救援码' });
     }
   };
 
@@ -102,6 +202,7 @@ export class ShanhaiErrorBoundary extends React.Component<
     }
 
     const rescueCode = findSavePayload();
+    const latestBackup = findLatestValidBackup();
 
     return (
       <div
@@ -131,7 +232,7 @@ export class ShanhaiErrorBoundary extends React.Component<
             天机紊乱 · 灵脉重续
           </div>
           <p style={{ fontSize: 13, lineHeight: 1.65, color: '#d7cab3', margin: '0 0 12px' }}>
-            界面推演出现短暂异常，您的山海界本地存档已安全留存。请刷新重试，或先复制下方存档救援码。
+            界面推演出现短暂异常，您的山海界本地存档已安全留存。请刷新重试，或先复制下方带校验的 SHJ2 存档救援码。
           </p>
           {this.state.errorMessage && (
             <div
@@ -152,8 +253,21 @@ export class ShanhaiErrorBoundary extends React.Component<
 
           {rescueCode && (
             <div style={{ marginBottom: 14 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  color: '#d4a853',
+                  marginBottom: 6,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <span>SHJ2 防篡改校验救援码</span>
+                <span style={{ color: '#6ce3c4' }}>兼容存档导入</span>
+              </div>
               <textarea
                 readOnly
+                data-testid="error-rescue-code"
                 value={rescueCode}
                 rows={3}
                 style={{
@@ -170,6 +284,7 @@ export class ShanhaiErrorBoundary extends React.Component<
               />
               <button
                 type="button"
+                data-testid="btn-error-copy-rescue"
                 onClick={() => void this.handleCopyRescueCode()}
                 style={{
                   width: '100%',
@@ -183,8 +298,36 @@ export class ShanhaiErrorBoundary extends React.Component<
                   cursor: 'pointer',
                 }}
               >
-                {this.state.copied ? '已复制存档救援码' : '一键复制存档救援码'}
+                {this.state.copied ? '已复制 SHJ2 存档救援码' : '一键复制 SHJ2 存档救援码'}
               </button>
+            </div>
+          )}
+
+          {latestBackup && (
+            <div style={{ marginBottom: 12 }}>
+              <button
+                type="button"
+                data-testid="btn-error-restore-snapshot"
+                onClick={this.handleRestoreSnapshot}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: 8,
+                  border: '1px solid rgba(63, 184, 154, 0.55)',
+                  background: 'rgba(63, 184, 154, 0.16)',
+                  color: '#7ef0d2',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                从最近快照恢复（{latestBackup.key === SAVE_BACKUP_KEYS[0] ? '主快照' : '次快照'}）
+              </button>
+              {this.state.restoreError && (
+                <div style={{ fontSize: 11, color: '#e5988b', marginTop: 4 }}>
+                  {this.state.restoreError}
+                </div>
+              )}
             </div>
           )}
 

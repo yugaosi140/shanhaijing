@@ -1,11 +1,38 @@
-const CACHE_NAME = 'shanhai-h5-cache-v1';
-const CORE_SHELL = ['./', './manifest.webmanifest', './icons/app-icon-192.png', './icons/app-icon-512.png'];
+const CACHE_NAME = 'shanhai-h5-cache-v2';
+const CORE_SHELL = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './icons/app-icon-192.png',
+  './icons/app-icon-512.png',
+];
+
+const STATIC_EXT_RE = /\.(?:js|mjs|css|woff2?|ttf|png|jpe?g|webp|svg|ico|webmanifest)$/i;
+
+function isCacheableStaticRequest(req, url) {
+  if (
+    url.pathname.includes('/assets/') ||
+    url.pathname.includes('/icons/') ||
+    url.pathname.endsWith('.webmanifest') ||
+    STATIC_EXT_RE.test(url.pathname)
+  ) {
+    return true;
+  }
+  const dest = req.destination;
+  return dest === 'script' || dest === 'style' || dest === 'font' || dest === 'image';
+}
+
+function isCacheableResponse(res) {
+  return Boolean(res && res.status === 200 && (res.type === 'basic' || res.type === 'cors'));
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_SHELL).catch(() => undefined))
+      .then((cache) =>
+        Promise.allSettled(CORE_SHELL.map((item) => cache.add(item))),
+      )
       .then(() => self.skipWaiting()),
   );
 });
@@ -38,33 +65,41 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests: Network-First with cache fallback
+  // Navigation requests: Network-First with multi-level cache fallback
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res && res.status === 200) {
+          if (isCacheableResponse(res)) {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => undefined);
           }
           return res;
         })
-        .catch(() => caches.match(req).then((cached) => cached || caches.match('./'))),
+        .catch(() =>
+          caches
+            .match(req)
+            .then((cached) => cached || caches.match('./') || caches.match('./index.html'))
+            .then(
+              (fallback) =>
+                fallback ||
+                new Response('离线状态：请先联网加载山海界资源', {
+                  status: 503,
+                  headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+                }),
+            ),
+        ),
     );
     return;
   }
 
-  // Static assets & icons: Cache-First with silent background refresh
-  if (
-    url.pathname.includes('/assets/') ||
-    url.pathname.includes('/icons/') ||
-    url.pathname.endsWith('.webmanifest')
-  ) {
+  // Static assets, icons, manifest, and same-origin scripts/styles: Cache-First with background refresh
+  if (isCacheableStaticRequest(req, url)) {
     event.respondWith(
       caches.match(req).then((cached) => {
-        const fetchPromise = fetch(req)
+        const revalidate = fetch(req)
           .then((res) => {
-            if (res && res.status === 200) {
+            if (isCacheableResponse(res)) {
               const copy = res.clone();
               caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => undefined);
             }
@@ -72,7 +107,11 @@ self.addEventListener('fetch', (event) => {
           })
           .catch(() => cached);
 
-        return cached || fetchPromise;
+        if (cached) {
+          event.waitUntil(revalidate.catch(() => undefined));
+          return cached;
+        }
+        return revalidate.then((res) => res || Response.error());
       }),
     );
   }
