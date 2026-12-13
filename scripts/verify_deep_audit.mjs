@@ -480,6 +480,7 @@ async function main() {
     await page.click('[data-testid="btn-toggle-rates"]');
     await page.waitForSelector('[data-testid="summon-rates-panel"]', { timeout: 5000 });
     await assertNoHorizontalOverflow(page, 'SummonAltar rates panel', 430);
+    await safeShot(page, shots, '06a_summon_rates.png', '祭坛概率公示');
 
     await page.click('[data-testid="btn-summon-10"]');
     await page.waitForSelector('[data-testid="summon-results"]', { timeout: 5000 });
@@ -496,10 +497,12 @@ async function main() {
     await page.waitForTimeout(150);
     await page.click('[data-testid="btn-cycle-skin"]');
     await page.waitForTimeout(150);
-    // Round 3: Next-evo preview, batch devour & rune salvage
+    // Round 3: Next-evo preview, batch devour & rune salvage + 4 rune-slot 512px PNG verification
     await page.click('[data-testid="btn-toggle-devour"]');
     await page.waitForSelector('[data-testid="devour-panel"]', { timeout: 5000 });
     await page.waitForSelector('[data-testid="next-evo-preview"]', { timeout: 5000 });
+    await assertNoHorizontalOverflow(page, 'BeastRoster devour preview', 430);
+    await safeShot(page, shots, '07a_beasts_devour.png', '进化预览与吞噬');
     const batchDevourBtn = page.locator('[data-testid="btn-batch-devour-r"]');
     if ((await batchDevourBtn.count()) > 0 && (await batchDevourBtn.isEnabled())) {
       await batchDevourBtn.click();
@@ -512,6 +515,8 @@ async function main() {
     }
 
     await page.waitForSelector('[data-testid="rune-panel"]', { timeout: 5000 });
+    await page.locator('[data-testid="rune-panel"]').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(250);
     await page.click('[data-testid="btn-forge-rune"]');
     await page.waitForTimeout(150);
     await page.click('[data-testid="btn-auto-runes"]');
@@ -520,6 +525,15 @@ async function main() {
     if ((await salvageRBtn.count()) > 0 && (await salvageRBtn.isEnabled())) {
       await salvageRBtn.click();
       await page.waitForTimeout(150);
+    }
+    for (const slot of ['jiao', 'zhao', 'yu', 'jia']) {
+      const slotImgOk = await page.evaluate((s) => {
+        const img = document.querySelector(`[data-testid="rune-slot-${s}"] img`);
+        return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0;
+      }, slot);
+      if (!slotImgOk) {
+        throw new Error(`Rune slot <img> for "${slot}" missing or failed to load`);
+      }
     }
     totalImgChecks += await assertAllImagesLoaded(page, 'BeastRoster');
     await assertNoHorizontalOverflow(page, 'BeastRoster post-runes', 430);
@@ -592,6 +606,7 @@ async function main() {
       await recentBtn.click();
       await page.waitForSelector('[data-testid="recent-battles-panel"]', { timeout: 5000 });
       await assertNoHorizontalOverflow(page, 'DungeonHub recent battles', 430);
+      await safeShot(page, shots, '10b_recent_battles.png', '最近战报面板');
     }
 
     await page.click('[data-testid="subtab-tower"]');
@@ -620,8 +635,17 @@ async function main() {
     await page.waitForSelector('[data-testid="realm-node-node_0_1"]', { timeout: 5000 });
     await page.click('[data-testid="realm-node-node_0_1"]');
     await page.waitForSelector('[data-testid="realm-relic-modal"]', { timeout: 5000 });
+    await page.waitForTimeout(200);
     await assertNoHorizontalOverflow(page, 'Realm relic modal', 430);
     totalImgChecks += await assertAllImagesLoaded(page, 'Realm relic modal');
+    const relicImgCount = await page.evaluate(() => {
+      const imgs = Array.from(document.querySelectorAll('[data-testid="realm-relic-modal"] img'));
+      return imgs.filter((img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0).length;
+    });
+    if (relicImgCount < 3) {
+      throw new Error(`Expected >= 3 loaded relic <img>s in realm-relic-modal, got ${relicImgCount}`);
+    }
+    await safeShot(page, shots, '13a_realm_relic_modal.png', '秘境遗匣遗物原画');
     await page.locator('[data-testid^="btn-pick-relic-"]').first().click();
     await page.waitForSelector('[data-testid="realm-relic-modal"]', { state: 'detached', timeout: 5000 });
     totalImgChecks += await assertAllImagesLoaded(page, 'DungeonHub realm active');
