@@ -35,10 +35,13 @@ import type {
   ActiveTab,
   ArtifactDef,
   AudioSettings,
+  BattleHistoryEntry,
   BattleSnapshot,
   BeastSkin,
   ChapterStage,
   EvolutionStage,
+  FormationPreset,
+  FormationPresetId,
   FormationStanceDef,
   FormationStanceId,
   GameState,
@@ -57,6 +60,8 @@ import type {
   SecretRealmRun,
   SectTechState,
 } from '../types/game';
+import { appendBattleHistoryAction } from './batchActions';
+import { decodeSaveCodeSafe, encodeVersionedSaveCode } from './saveManager';
 
 export const SAVE_STORAGE_KEY = 'shanhai_beasts_h5_save_v1';
 export const SAVE_VERSION = 1;
@@ -599,6 +604,90 @@ export function sanitizeLoadedState(raw: unknown): GameState {
     typeof candidate.lastDailyResetDate === 'string' &&
     DATE_STRING_RE.test(candidate.lastDailyResetDate);
 
+  const validPresetIds: FormationPresetId[] = ['main', 'arena', 'boss'];
+  let formationPresets: FormationPreset[] | undefined;
+  if (Array.isArray(candidate.formationPresets)) {
+    const seenPresets = new Set<FormationPresetId>();
+    const cleanedPresets: FormationPreset[] = [];
+    for (const rawPreset of candidate.formationPresets) {
+      if (!rawPreset || typeof rawPreset !== 'object') continue;
+      const p = rawPreset as Partial<FormationPreset>;
+      if (!p.id || !validPresetIds.includes(p.id) || seenPresets.has(p.id)) {
+        continue;
+      }
+      seenPresets.add(p.id);
+      const rawSlots = Array.isArray(p.formation) ? p.formation.slice(0, 5) : [];
+      const seenUids = new Set<string>();
+      const cleanedSlots: (string | null)[] = Array.from({ length: 5 }, (_, idx) => {
+        const uid = rawSlots[idx];
+        if (typeof uid === 'string' && beastUidSet.has(uid) && !seenUids.has(uid)) {
+          seenUids.add(uid);
+          return uid;
+        }
+        return null;
+      });
+      const artifactId =
+        p.artifactId === null
+          ? null
+          : typeof p.artifactId === 'string' && artifactIdSet.has(p.artifactId)
+            ? p.artifactId
+            : equippedArtifactId;
+      cleanedPresets.push({
+        id: p.id,
+        name:
+          typeof p.name === 'string' && p.name.trim()
+            ? p.name.trim().slice(0, 24)
+            : p.id,
+        formation: cleanedSlots,
+        stanceId: p.stanceId && STANCE_MAP[p.stanceId] ? p.stanceId : 'bagua',
+        artifactId,
+        updatedAt: toFiniteNumber(p.updatedAt, now, 0),
+      });
+    }
+    formationPresets = cleanedPresets;
+  }
+
+  const validBattleModes: BattleHistoryEntry['mode'][] = [
+    'stage',
+    'tower',
+    'boss',
+    'realm',
+    'arena',
+  ];
+  let recentBattles: BattleHistoryEntry[] | undefined;
+  if (Array.isArray(candidate.recentBattles)) {
+    const cleanedHistory: BattleHistoryEntry[] = [];
+    for (const rawEntry of candidate.recentBattles) {
+      if (!rawEntry || typeof rawEntry !== 'object') continue;
+      const e = rawEntry as Partial<BattleHistoryEntry>;
+      if (
+        typeof e.id !== 'string' ||
+        e.id.length === 0 ||
+        !e.mode ||
+        !validBattleModes.includes(e.mode)
+      ) {
+        continue;
+      }
+      cleanedHistory.push({
+        id: e.id,
+        mode: e.mode,
+        stageName:
+          typeof e.stageName === 'string' && e.stageName.trim()
+            ? e.stageName
+            : '未知战局',
+        won: Boolean(e.won),
+        totalRounds: toFiniteInt(e.totalRounds, 1, 1),
+        totalDamageDealt: toFiniteInt(e.totalDamageDealt, 0, 0),
+        timestamp: toFiniteNumber(e.timestamp, now, 0),
+        ...(typeof e.mvpTemplateId === 'string' && BEAST_MAP[e.mvpTemplateId]
+          ? { mvpTemplateId: e.mvpTemplateId }
+          : {}),
+      });
+      if (cleanedHistory.length >= 10) break;
+    }
+    recentBattles = cleanedHistory;
+  }
+
   const sanitized: GameState = {
     version: SAVE_VERSION,
     activeTab:
@@ -715,6 +804,8 @@ export function sanitizeLoadedState(raw: unknown): GameState {
     lastDailyResetDate: hasValidResetDate
       ? candidate.lastDailyResetDate!
       : todayStr,
+    ...(formationPresets !== undefined ? { formationPresets } : {}),
+    ...(recentBattles !== undefined ? { recentBattles } : {}),
   };
 
   if (hasValidResetDate && sanitized.lastDailyResetDate !== todayStr) {
@@ -1329,6 +1420,44 @@ function advanceRealmNodes(
   };
 }
 
+function buildBattleHistoryEntry(
+  mode: 'stage' | 'tower' | 'boss' | 'realm' | 'arena',
+  snapshot: BattleSnapshot,
+  stageName: string,
+  now = Date.now()
+): BattleHistoryEntry {
+  const dmgByAllyUid = new Map<string, number>();
+  const allySet = new Set(snapshot.initialAllies.map((a) => a.uid));
+  for (const ev of snapshot.events) {
+    if (ev.type === 'damage' && allySet.has(ev.sourceUid)) {
+      dmgByAllyUid.set(
+        ev.sourceUid,
+        (dmgByAllyUid.get(ev.sourceUid) ?? 0) + ev.amount
+      );
+    }
+  }
+  let mvpAlly = snapshot.initialAllies[0];
+  let bestDmg = -1;
+  for (const ally of snapshot.initialAllies) {
+    const d = dmgByAllyUid.get(ally.uid) ?? 0;
+    if (d > bestDmg) {
+      bestDmg = d;
+      mvpAlly = ally;
+    }
+  }
+
+  return {
+    id: createUid('battle', now),
+    mode,
+    stageName,
+    won: snapshot.winner === 'ally',
+    totalRounds: snapshot.totalRounds,
+    totalDamageDealt: snapshot.totalDamageDealt,
+    timestamp: now,
+    ...(mvpAlly?.templateId ? { mvpTemplateId: mvpAlly.templateId } : {}),
+  };
+}
+
 export function resolveBattleResultAction(
   state: GameState,
   mode: 'stage' | 'tower' | 'boss' | 'realm' | 'arena',
@@ -1344,15 +1473,21 @@ export function resolveBattleResultAction(
     const rival = contextId
       ? ARENA_RIVALS.find((r) => r.id === contextId)
       : undefined;
+    const arenaStageName =
+      stage?.name ?? (rival ? `${rival.tier} · ${rival.name}` : '山海演武台');
+    const historyEntry = buildBattleHistoryEntry('arena', snapshot, arenaStageName);
     if (!won) {
       const consolationStones = 80;
       const consolationMedals = 15;
       return {
-        nextState: {
-          ...baseState,
-          spiritStones: baseState.spiritStones + consolationStones,
-          arenaMedals: baseState.arenaMedals + consolationMedals,
-        },
+        nextState: appendBattleHistoryAction(
+          {
+            ...baseState,
+            spiritStones: baseState.spiritStones + consolationStones,
+            arenaMedals: baseState.arenaMedals + consolationMedals,
+          },
+          historyEntry
+        ),
         reward: {
           spiritStones: consolationStones,
           beastExp: 0,
@@ -1377,29 +1512,37 @@ export function resolveBattleResultAction(
       : Math.max(1, baseState.arenaRank - 20);
 
     return {
-      nextState: {
-        ...baseState,
-        spiritStones: baseState.spiritStones + reward.spiritStones,
-        beastExpPool: baseState.beastExpPool + reward.beastExp,
-        jade: baseState.jade + (reward.jade ?? 0),
-        runes: [droppedRune, ...baseState.runes],
-        arenaRank: nextRank,
-        arenaMedals: baseState.arenaMedals + rewardMedals,
-        arenaWinsToday: baseState.arenaWinsToday + 1,
-        totalBattlesWon: baseState.totalBattlesWon + 1,
-      },
+      nextState: appendBattleHistoryAction(
+        {
+          ...baseState,
+          spiritStones: baseState.spiritStones + reward.spiritStones,
+          beastExpPool: baseState.beastExpPool + reward.beastExp,
+          jade: baseState.jade + (reward.jade ?? 0),
+          runes: [droppedRune, ...baseState.runes],
+          arenaRank: nextRank,
+          arenaMedals: baseState.arenaMedals + rewardMedals,
+          arenaWinsToday: baseState.arenaWinsToday + 1,
+          totalBattlesWon: baseState.totalBattlesWon + 1,
+        },
+        historyEntry
+      ),
       reward,
     };
   }
 
   if (mode === 'realm') {
+    const realmStageName = stage?.name ?? '洪荒秘境';
+    const historyEntry = buildBattleHistoryEntry('realm', snapshot, realmStageName);
     if (!won || !state.secretRealm) {
       const consolationStones = 60;
       return {
-        nextState: {
-          ...state,
-          spiritStones: state.spiritStones + consolationStones,
-        },
+        nextState: appendBattleHistoryAction(
+          {
+            ...state,
+            spiritStones: state.spiritStones + consolationStones,
+          },
+          historyEntry
+        ),
         reward: { spiritStones: consolationStones, beastExp: 0 },
       };
     }
@@ -1447,40 +1590,48 @@ export function resolveBattleResultAction(
         };
 
     return {
-      nextState: {
-        ...state,
-        spiritStones: state.spiritStones + reward.spiritStones,
-        beastExpPool: state.beastExpPool + reward.beastExp,
-        artifactEssence: state.artifactEssence + (reward.artifactEssence ?? 0),
-        jade: state.jade + (reward.jade ?? 0),
-        eggs: state.eggs + (reward.eggs ?? 0),
-        runes: [droppedRune, ...state.runes],
-        totalBattlesWon: state.totalBattlesWon + 1,
-        totalBossBattles: state.totalBossBattles + (isBoss ? 1 : 0),
-        secretRealm: {
-          ...state.secretRealm,
-          nodes: progressed.nodes,
-          currentLayer: progressed.currentLayer,
-          completed: state.secretRealm.completed || progressed.completedRun,
-          clearsTotal:
-            state.secretRealm.clearsTotal + (progressed.completedRun ? 1 : 0),
+      nextState: appendBattleHistoryAction(
+        {
+          ...state,
+          spiritStones: state.spiritStones + reward.spiritStones,
+          beastExpPool: state.beastExpPool + reward.beastExp,
+          artifactEssence: state.artifactEssence + (reward.artifactEssence ?? 0),
+          jade: state.jade + (reward.jade ?? 0),
+          eggs: state.eggs + (reward.eggs ?? 0),
+          runes: [droppedRune, ...state.runes],
+          totalBattlesWon: state.totalBattlesWon + 1,
+          totalBossBattles: state.totalBossBattles + (isBoss ? 1 : 0),
+          secretRealm: {
+            ...state.secretRealm,
+            nodes: progressed.nodes,
+            currentLayer: progressed.currentLayer,
+            completed: state.secretRealm.completed || progressed.completedRun,
+            clearsTotal:
+              state.secretRealm.clearsTotal + (progressed.completedRun ? 1 : 0),
+          },
         },
-      },
+        historyEntry
+      ),
       reward,
     };
   }
 
   if (mode === 'stage') {
+    const stageName = stage?.name ?? '山海历练';
+    const historyEntry = buildBattleHistoryEntry('stage', snapshot, stageName);
     if (!won) {
       const consolationStones = Math.round((stage?.rewards.spiritStones ?? 100) * 0.15);
       const consolationExp = Math.round((stage?.rewards.beastExp ?? 80) * 0.15);
       return {
-        nextState: {
-          ...state,
-          spiritStones: state.spiritStones + consolationStones,
-          beastExpPool: state.beastExpPool + consolationExp,
-          totalBossBattles: state.totalBossBattles + (stage?.isBoss ? 1 : 0),
-        },
+        nextState: appendBattleHistoryAction(
+          {
+            ...state,
+            spiritStones: state.spiritStones + consolationStones,
+            beastExpPool: state.beastExpPool + consolationExp,
+            totalBossBattles: state.totalBossBattles + (stage?.isBoss ? 1 : 0),
+          },
+          historyEntry
+        ),
         reward: { spiritStones: consolationStones, beastExp: consolationExp },
       };
     }
@@ -1511,26 +1662,31 @@ export function resolveBattleResultAction(
     }
 
     return {
-      nextState: {
-        ...state,
-        spiritStones: state.spiritStones + reward.spiritStones,
-        beastExpPool: state.beastExpPool + reward.beastExp,
-        eggs: state.eggs + (reward.eggs ?? 0),
-        jade: state.jade + (reward.jade ?? 0),
-        runes: [droppedRune, ...state.runes],
-        clearedStageIds: Array.from(clearedSet),
-        currentStageIndex: nextStageIndex,
-        totalBattlesWon: state.totalBattlesWon + 1,
-        totalBossBattles: state.totalBossBattles + (stage?.isBoss ? 1 : 0),
-      },
+      nextState: appendBattleHistoryAction(
+        {
+          ...state,
+          spiritStones: state.spiritStones + reward.spiritStones,
+          beastExpPool: state.beastExpPool + reward.beastExp,
+          eggs: state.eggs + (reward.eggs ?? 0),
+          jade: state.jade + (reward.jade ?? 0),
+          runes: [droppedRune, ...state.runes],
+          clearedStageIds: Array.from(clearedSet),
+          currentStageIndex: nextStageIndex,
+          totalBattlesWon: state.totalBattlesWon + 1,
+          totalBossBattles: state.totalBossBattles + (stage?.isBoss ? 1 : 0),
+        },
+        historyEntry
+      ),
       reward,
     };
   }
 
   if (mode === 'tower') {
+    const towerStageName = stage?.name ?? `昆仑镇妖塔·第${state.towerFloor}层`;
+    const historyEntry = buildBattleHistoryEntry('tower', snapshot, towerStageName);
     if (!won) {
       return {
-        nextState: state,
+        nextState: appendBattleHistoryAction(state, historyEntry),
         reward: { spiritStones: 0, beastExp: 0 },
       };
     }
@@ -1543,22 +1699,27 @@ export function resolveBattleResultAction(
       droppedRune,
     };
     return {
-      nextState: {
-        ...state,
-        spiritStones: state.spiritStones + reward.spiritStones,
-        beastExpPool: state.beastExpPool + reward.beastExp,
-        jade: state.jade + (reward.jade ?? 0),
-        eggs: state.eggs + (reward.eggs ?? 0),
-        runes: [droppedRune, ...state.runes],
-        towerFloor: state.towerFloor + 1,
-        totalBattlesWon: state.totalBattlesWon + 1,
-      },
+      nextState: appendBattleHistoryAction(
+        {
+          ...state,
+          spiritStones: state.spiritStones + reward.spiritStones,
+          beastExpPool: state.beastExpPool + reward.beastExp,
+          jade: state.jade + (reward.jade ?? 0),
+          eggs: state.eggs + (reward.eggs ?? 0),
+          runes: [droppedRune, ...state.runes],
+          towerFloor: state.towerFloor + 1,
+          totalBattlesWon: state.totalBattlesWon + 1,
+        },
+        historyEntry
+      ),
       reward,
     };
   }
 
   // World Boss mode
   const baseState = applyDailyResetIfNeeded(state, todayStr);
+  const bossStageName = stage?.name ?? '洪荒世界首领';
+  const bossHistoryEntry = buildBattleHistoryEntry('boss', snapshot, bossStageName);
   const isNewRecord = snapshot.totalDamageDealt > baseState.worldBossBestDamage;
   const reachedTiers = WORLD_BOSS_TIERS.filter(
     (t) => snapshot.totalDamageDealt >= t.minDamage
@@ -1577,22 +1738,25 @@ export function resolveBattleResultAction(
   };
 
   return {
-    nextState: {
-      ...baseState,
-      spiritStones: baseState.spiritStones + reward.spiritStones,
-      beastExpPool: baseState.beastExpPool + reward.beastExp,
-      jade: baseState.jade + (reward.jade ?? 0),
-      eggs: baseState.eggs + (reward.eggs ?? 0),
-      artifactEssence: baseState.artifactEssence + (reward.artifactEssence ?? 0),
-      runes: droppedRune ? [droppedRune, ...baseState.runes] : baseState.runes,
-      worldBossBestDamage: Math.max(
-        baseState.worldBossBestDamage,
-        snapshot.totalDamageDealt
-      ),
-      worldBossAttemptsToday: baseState.worldBossAttemptsToday + 1,
-      totalBattlesWon: baseState.totalBattlesWon + (won ? 1 : 0),
-      totalBossBattles: baseState.totalBossBattles + 1,
-    },
+    nextState: appendBattleHistoryAction(
+      {
+        ...baseState,
+        spiritStones: baseState.spiritStones + reward.spiritStones,
+        beastExpPool: baseState.beastExpPool + reward.beastExp,
+        jade: baseState.jade + (reward.jade ?? 0),
+        eggs: baseState.eggs + (reward.eggs ?? 0),
+        artifactEssence: baseState.artifactEssence + (reward.artifactEssence ?? 0),
+        runes: droppedRune ? [droppedRune, ...baseState.runes] : baseState.runes,
+        worldBossBestDamage: Math.max(
+          baseState.worldBossBestDamage,
+          snapshot.totalDamageDealt
+        ),
+        worldBossAttemptsToday: baseState.worldBossAttemptsToday + 1,
+        totalBattlesWon: baseState.totalBattlesWon + (won ? 1 : 0),
+        totalBossBattles: baseState.totalBossBattles + 1,
+      },
+      bossHistoryEntry
+    ),
     reward,
   };
 }
@@ -2087,52 +2251,12 @@ export function claimDailyCheckInAction(
   };
 }
 
-function encodeUtf8Base64(str: string): string {
-  const bytes = new TextEncoder().encode(str);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i++) {
-    bin += String.fromCharCode(bytes[i]);
-  }
-  return btoa(bin);
-}
-
-function decodeUtf8Base64(b64: string): string {
-  const bin = atob(b64.trim());
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) {
-    bytes[i] = bin.charCodeAt(i);
-  }
-  return new TextDecoder().decode(bytes);
-}
-
 export function exportSaveCodeAction(state: GameState): string {
-  return encodeUtf8Base64(JSON.stringify(state));
+  return encodeVersionedSaveCode(state);
 }
 
 export function importSaveCodeAction(code: string): GameState | null {
-  if (typeof code !== 'string' || !code.trim()) return null;
-  try {
-    const json = decodeUtf8Base64(code);
-    const parsed = JSON.parse(json) as Partial<GameState>;
-    if (!parsed || typeof parsed !== 'object') return null;
-    if (typeof parsed.version !== 'number') return null;
-    if (!Array.isArray(parsed.beasts) || parsed.beasts.length === 0) return null;
-    if (!Array.isArray(parsed.formation) || parsed.formation.length !== 5) {
-      return null;
-    }
-    const hasValidBeast = parsed.beasts.some(
-      (b) =>
-        b &&
-        typeof b.uid === 'string' &&
-        typeof b.templateId === 'string' &&
-        Boolean(BEAST_MAP[b.templateId])
-    );
-    if (!hasValidBeast) return null;
-
-    return sanitizeLoadedState(parsed);
-  } catch {
-    return null;
-  }
+  return decodeSaveCodeSafe(code);
 }
 
 export function getActiveStance(state: GameState): FormationStanceDef | null {

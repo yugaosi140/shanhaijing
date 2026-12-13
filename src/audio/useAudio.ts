@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { AudioSettings } from '../types/game';
-import { guofengAudio, type BgmMode } from './guofengAudio';
+import type { AudioSettings, BattleEvent } from '../types/game';
+import {
+  playAudioForBattleEvent,
+  type BattleAudioBridgeOptions,
+} from './battleAudioBridge';
+import {
+  guofengAudio,
+  type AudioDiagnostics,
+  type BgmMode,
+} from './guofengAudio';
 
 export function useAudio(externalSettings?: Partial<AudioSettings>) {
   const [settings, setLocalSettings] = useState<AudioSettings>(() =>
@@ -60,6 +68,14 @@ export function useAudio(externalSettings?: Partial<AudioSettings>) {
     guofengAudio.stopBgm();
   }, []);
 
+  const setBattleTension = useCallback((level: 0 | 1 | 2) => {
+    guofengAudio.setBattleTension(level);
+  }, []);
+
+  const getAudioDiagnostics = useCallback((): AudioDiagnostics => {
+    return guofengAudio.getAudioDiagnostics();
+  }, []);
+
   const playClick = useCallback(() => {
     guofengAudio.playClick();
   }, []);
@@ -80,12 +96,12 @@ export function useAudio(externalSettings?: Partial<AudioSettings>) {
     guofengAudio.playRebirth();
   }, []);
 
-  const playShield = useCallback(() => {
-    guofengAudio.playShield();
+  const playShield = useCallback((pan?: number) => {
+    guofengAudio.playShield(pan);
   }, []);
 
-  const playHeal = useCallback(() => {
-    guofengAudio.playHeal();
+  const playHeal = useCallback((pan?: number) => {
+    guofengAudio.playHeal(pan);
   }, []);
 
   const playBuff = useCallback(() => {
@@ -100,6 +116,29 @@ export function useAudio(externalSettings?: Partial<AudioSettings>) {
     guofengAudio.playDotTick();
   }, []);
 
+  const playBossRoar = useCallback(() => {
+    guofengAudio.playBossRoar();
+  }, []);
+
+  const playRuneSalvage = useCallback(() => {
+    guofengAudio.playRuneSalvage();
+  }, []);
+
+  const playPresetSwitch = useCallback(() => {
+    guofengAudio.playPresetSwitch();
+  }, []);
+
+  const playComboChargeReady = useCallback(() => {
+    guofengAudio.playComboChargeReady();
+  }, []);
+
+  const playBattleEvent = useCallback(
+    (event: BattleEvent, opts?: BattleAudioBridgeOptions) => {
+      playAudioForBattleEvent(event, opts);
+    },
+    [],
+  );
+
   return {
     settings,
     setSettings,
@@ -109,6 +148,8 @@ export function useAudio(externalSettings?: Partial<AudioSettings>) {
     unlock,
     startBgm,
     stopBgm,
+    setBattleTension,
+    getAudioDiagnostics,
     playClick,
     playTabSwitch,
     playArtifactCast,
@@ -119,6 +160,12 @@ export function useAudio(externalSettings?: Partial<AudioSettings>) {
     playBuff,
     playDebuff,
     playDotTick,
+    playBossRoar,
+    playRuneSalvage,
+    playPresetSwitch,
+    playComboChargeReady,
+    playBattleEvent,
+    playAudioForBattleEvent,
     audio: guofengAudio,
   };
 }

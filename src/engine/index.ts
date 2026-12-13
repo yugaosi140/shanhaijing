@@ -13,6 +13,13 @@ export {
   rollSummon,
   calculateDevourResult,
   calculateRebirthRefund,
+  getSummonRateBreakdown,
+  getNextEvolutionPreview,
+} from './gachaEngine';
+export type {
+  SummonRateEntry,
+  SummonRateBreakdown,
+  NextEvolutionPreview,
 } from './gachaEngine';
 export {
   generateSecretRealmMap,
@@ -25,4 +32,17 @@ export {
   computeRunePowerScore,
   getBeastEquippedRunes,
   getActiveRuneSetBonuses,
+  getRuneEnhanceCost,
+  getRuneSalvageValue,
+  compareRunePowerDelta,
 } from './runeEngine';
+export {
+  analyzeBattle,
+  generateBattleHighlights,
+  computeBattleStateAtEvent,
+} from './battleAnalytics';
+export type {
+  UnitBattleMetrics,
+  BattleAnalyticsReport,
+  BattleReplayFrame,
+} from './battleAnalytics';

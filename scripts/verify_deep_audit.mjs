@@ -52,6 +52,23 @@ const ARTIFACT_IDS = [
   'kunlunjing',
 ];
 
+const RELIC_IDS = [
+  'relic_qingqiu_orb',
+  'relic_beiming_scale',
+  'relic_zhulong_ember',
+  'relic_xuanwu_shell',
+  'relic_dijiang_bell',
+  'relic_jingwei_stone',
+  'relic_baihu_fang',
+  'relic_baize_page',
+  'relic_yinglong_horn',
+  'relic_qilin_jade',
+  'relic_hundun_seed',
+  'relic_xingtian_seal',
+];
+
+const RUNE_SLOT_IDS = ['jiao', 'zhao', 'yu', 'jia'];
+
 function findBrowserExecutable() {
   const envCandidates = [
     process.env.CHROME_PATH,
@@ -221,9 +238,20 @@ async function safeShot(page, shots, filename, description) {
 }
 
 async function verifyExtendedAssetsViaFetch(page) {
+  const includeRound2 =
+    process.env.VERIFY_ROUND2_ASSETS === '1' ||
+    (fs.existsSync(path.join(RESOLVED_DIST_DIR, 'assets', 'relics')) &&
+      fs.existsSync(path.join(RESOLVED_DIST_DIR, 'assets', 'rune-slots')));
+
   const assetUrls = [
     ...EXTENDED_BEAST_IDS.map((id) => `/assets/beasts-ext/${id}.png`),
     ...ARTIFACT_IDS.map((id) => `/assets/artifacts/${id}.png`),
+    ...(includeRound2
+      ? [
+          ...RELIC_IDS.map((id) => `/assets/relics/${id}.png`),
+          ...RUNE_SLOT_IDS.map((id) => `/assets/rune-slots/${id}.png`),
+        ]
+      : []),
   ];
 
   const results = await page.evaluate(async (urls) => {
@@ -263,7 +291,7 @@ async function verifyExtendedAssetsViaFetch(page) {
       `Extended asset fetch audit failed: ${JSON.stringify(failures)}`,
     );
   }
-  return results.length;
+  return { count: results.length };
 }
 
 async function main() {
@@ -372,7 +400,7 @@ async function main() {
     await page.goto(PREVIEW_URL, { waitUntil: 'networkidle' });
     await page.waitForSelector('[data-testid="screen-home"]', { timeout: 10000 });
     await page.waitForTimeout(250);
-    const fetchedAssetCount = await verifyExtendedAssetsViaFetch(page);
+    const assetAudit = await verifyExtendedAssetsViaFetch(page);
     await assertNoHorizontalOverflow(page, 'HomeHub 375x812', 375);
     totalImgChecks += await assertAllImagesLoaded(page, 'HomeHub 375x812');
     await safeShot(page, shots, '00_home_375x812.png', '375窄屏首页');
@@ -567,7 +595,7 @@ async function main() {
     }
 
     console.log(
-      `DEEP AUDIT PASSED: 0 console errors, 0 HTTP>=400, 0 page errors, 0 horizontal overflow, ${fetchedAssetCount}/21 fetched PNG assets OK, ${totalImgChecks} <img> checks passed, ${shots.length} screenshots captured.`,
+      `DEEP AUDIT PASSED: 0 console errors, 0 HTTP>=400, 0 page errors, 0 horizontal overflow, ${assetAudit.count}/${assetAudit.count} fetched PNG assets OK, ${totalImgChecks} <img> checks passed, ${shots.length} screenshots captured.`,
     );
     for (const s of shots) {
       console.log(`Screenshot: ${s.path} | ${s.description}`);

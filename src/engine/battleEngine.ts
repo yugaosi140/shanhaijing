@@ -29,6 +29,7 @@ interface SimUnit extends BattleUnitState {
   passiveLifesteal?: number;
   hasRound1RuneShield?: boolean;
   hasRoundEndRuneRegen?: boolean;
+  xingtianSaveUsed?: boolean;
 }
 
 export interface SimulateBattleOptions {
@@ -336,6 +337,45 @@ function upsertBuff(
   target.buffs.push({ kind, value, turns, dotDamage, appliedThisTurn });
 }
 
+function tryTriggerXingtianSave(unit: SimUnit, prevHp: number): boolean {
+  if (
+    unit.hp > 0 ||
+    prevHp <= 1 ||
+    unit.xingtianSaveUsed ||
+    BEAST_MAP[unit.templateId]?.passiveSkillId !== 'sk_xingtian_passive'
+  ) {
+    return false;
+  }
+  unit.xingtianSaveUsed = true;
+  unit.hp = 1;
+  unit.alive = true;
+  return true;
+}
+
+function emitXingtianSaveShield(
+  unit: SimUnit,
+  round: number,
+  events: BattleEvent[],
+): void {
+  const shieldGain = Math.max(1, Math.round(unit.maxHp * 0.15));
+  unit.shield = Math.min(Math.round(unit.maxHp * 1.5), unit.shield + shieldGain);
+  events.push({
+    type: 'shield',
+    round,
+    sourceUid: unit.uid,
+    targetUid: unit.uid,
+    amount: shieldGain,
+    targetShieldAfter: unit.shield,
+  });
+}
+
+function isStunResistedByPassive(target: SimUnit, rng: () => number): boolean {
+  return (
+    BEAST_MAP[target.templateId]?.passiveSkillId === 'sk_hundun_passive' &&
+    rng() < 0.25
+  );
+}
+
 export function simulateBattle(
   allies: OwnedBeast[],
   stage: ChapterStage,
@@ -384,6 +424,20 @@ export function simulateBattle(
     ),
   );
 
+  const applyTeamStartRagePassives = (units: SimUnit[]) => {
+    const hasDonghuang = units.some(
+      (u) =>
+        BEAST_MAP[u.templateId]?.passiveSkillId ===
+        'sk_donghuangtaiyi_passive',
+    );
+    if (!hasDonghuang) return;
+    for (const u of units) {
+      u.rage = Math.min(u.maxRage, u.rage + 5);
+    }
+  };
+  applyTeamStartRagePassives(allyUnits);
+  applyTeamStartRagePassives(enemyUnits);
+
   const initialAllies = allyUnits.map(clonePublicUnitState);
   const initialEnemies = enemyUnits.map(clonePublicUnitState);
   const events: BattleEvent[] = [];
@@ -404,6 +458,15 @@ export function simulateBattle(
     1 +
     (artifactKind === 'heal_amp' ? artifactVal / 100 : 0) +
     stanceHealAmpPct / 100;
+  const getSideHealAmp = (side: 'ally' | 'enemy'): number => {
+    const units = side === 'ally' ? allyUnits : enemyUnits;
+    const hasAliveNuwa = units.some(
+      (u) =>
+        u.alive &&
+        BEAST_MAP[u.templateId]?.passiveSkillId === 'sk_nuwa_passive',
+    );
+    return (side === 'ally' ? healAmpMult : 1) + (hasAliveNuwa ? 0.08 : 0);
+  };
 
   let totalDamageDealt = 0;
   let totalRounds = 0;
@@ -483,6 +546,12 @@ export function simulateBattle(
         executeMult = 1 + artifactVal / 100;
       }
 
+      const zhulongTargetMult =
+        round % 2 === 0 &&
+        BEAST_MAP[target.templateId]?.passiveSkillId === 'sk_zhulong_passive'
+          ? 0.94
+          : 1;
+
       const dmg = Math.max(
         1,
         Math.round(
@@ -491,13 +560,16 @@ export function simulateBattle(
             defMitigation *
             critMult *
             executeMult *
+            zhulongTargetMult *
             variance,
         ),
       );
 
       const shieldAbsorbed = Math.min(target.shield, dmg);
       target.shield -= shieldAbsorbed;
+      const prevHp = target.hp;
       target.hp = Math.max(0, target.hp - (dmg - shieldAbsorbed));
+      const xingtianSaved = tryTriggerXingtianSave(target, prevHp);
       totalDamageDealt += dmg;
       comboDamageTotal += dmg;
 
@@ -519,7 +591,9 @@ export function simulateBattle(
         targetMaxHp: target.maxHp,
       });
 
-      if (target.hp <= 0) {
+      if (xingtianSaved) {
+        emitXingtianSaveShield(target, round, events);
+      } else if (target.hp <= 0) {
         target.alive = false;
         events.push({
           type: 'unit_ko',
@@ -533,11 +607,12 @@ export function simulateBattle(
     if (artifactKind === 'lifesteal_aura' && comboDamageTotal > 0) {
       const auraPct = artifactVal / 100;
       const perCasterShare = comboDamageTotal / casters.length;
+      const allyHealAmp = getSideHealAmp('ally');
       for (const caster of casters) {
         if (!caster.alive || caster.hp >= caster.maxHp) continue;
         const healAmt = Math.max(
           1,
-          Math.round(perCasterShare * auraPct * healAmpMult),
+          Math.round(perCasterShare * auraPct * allyHealAmp),
         );
         caster.hp = Math.min(caster.maxHp, caster.hp + healAmt);
         events.push({
@@ -575,11 +650,12 @@ export function simulateBattle(
     }
 
     if (combo.bonusHealPct && combo.bonusHealPct > 0) {
+      const allyHealAmp = getSideHealAmp('ally');
       for (const ally of allyUnits) {
         if (!ally.alive) continue;
         const healAmt = Math.max(
           1,
-          Math.round(ally.maxHp * (combo.bonusHealPct / 100) * healAmpMult),
+          Math.round(ally.maxHp * (combo.bonusHealPct / 100) * allyHealAmp),
         );
         ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
         events.push({
@@ -617,7 +693,9 @@ export function simulateBattle(
         const burnMult = artifactKind === 'burn_amp' ? 1 + artifactVal / 100 : 1;
         for (const target of aliveEnemies) {
           if (!target.alive) continue;
-          if (effectKind === 'stun' && rng() > 0.45) continue;
+          if (effectKind === 'stun' && (rng() > 0.45 || isStunResistedByPassive(target, rng))) {
+            continue;
+          }
           const dotDmg =
             effectKind === 'burn' || effectKind === 'poison'
               ? Math.max(1, Math.round(avgAtk * value * 2.2 * burnMult))
@@ -685,9 +763,10 @@ export function simulateBattle(
     const roundRegenPct = relicRoundHealPct + nuwashiRegenPct;
     if (roundRegenPct > 0 && allyUnits.length > 0) {
       const sourceUid = allyUnits[0].uid;
+      const allyHealAmp = getSideHealAmp('ally');
       for (const ally of allyUnits) {
         if (!ally.alive || ally.hp >= ally.maxHp) continue;
-        const rawHeal = ally.maxHp * (roundRegenPct / 100) * healAmpMult;
+        const rawHeal = ally.maxHp * (roundRegenPct / 100) * allyHealAmp;
         const healAmt = Math.max(1, Math.round(rawHeal));
         ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
         events.push({
@@ -726,7 +805,9 @@ export function simulateBattle(
           1,
           Math.min(Math.round(actor.maxHp * 0.2), rawDot),
         );
+        const prevActorHp = actor.hp;
         actor.hp = Math.max(0, actor.hp - dotAmount);
+        const actorXingtianSaved = tryTriggerXingtianSave(actor, prevActorHp);
         if (actor.side === 'enemy') {
           totalDamageDealt += dotAmount;
         }
@@ -739,7 +820,9 @@ export function simulateBattle(
           targetHpAfter: actor.hp,
           targetMaxHp: actor.maxHp,
         });
-        if (actor.hp <= 0) {
+        if (actorXingtianSaved) {
+          emitXingtianSaveShield(actor, round, events);
+        } else if (actor.hp <= 0) {
           actor.alive = false;
           events.push({
             type: 'unit_ko',
@@ -826,6 +909,39 @@ export function simulateBattle(
                   target.slotIndex >= 2
                     ? 1.1
                     : 1;
+                const kunpengUltMult =
+                  useUlt && template?.passiveSkillId === 'sk_kunpeng_passive'
+                    ? 1.08
+                    : 1;
+                const yinglongShieldMult =
+                  template?.passiveSkillId === 'sk_yinglong_passive' &&
+                  target.shield > 0
+                    ? 1.1
+                    : 1;
+                const targetHasDebuff = target.buffs.some(
+                  (b) =>
+                    b.turns > 0 &&
+                    (b.kind === 'debuff_def' ||
+                      b.kind === 'burn' ||
+                      b.kind === 'poison' ||
+                      b.kind === 'stun'),
+                );
+                const baizeDebuffMult =
+                  template?.passiveSkillId === 'sk_baize_passive' &&
+                  targetHasDebuff
+                    ? 1.1
+                    : 1;
+                const zhulongAttackerMult =
+                  round % 2 === 1 &&
+                  template?.passiveSkillId === 'sk_zhulong_passive'
+                    ? 1.06
+                    : 1;
+                const zhulongTargetMult =
+                  round % 2 === 0 &&
+                  BEAST_MAP[target.templateId]?.passiveSkillId ===
+                    'sk_zhulong_passive'
+                    ? 0.94
+                    : 1;
 
                 const dmg = Math.max(
                   1,
@@ -837,6 +953,11 @@ export function simulateBattle(
                       critMult *
                       executeMult *
                       backRowMult *
+                      kunpengUltMult *
+                      yinglongShieldMult *
+                      baizeDebuffMult *
+                      zhulongAttackerMult *
+                      zhulongTargetMult *
                       variance,
                   ),
                 );
@@ -844,7 +965,12 @@ export function simulateBattle(
                 const shieldAbsorbed = Math.min(target.shield, dmg);
                 target.shield -= shieldAbsorbed;
                 const hpDmg = dmg - shieldAbsorbed;
+                const prevTargetHp = target.hp;
                 target.hp = Math.max(0, target.hp - hpDmg);
+                const targetXingtianSaved = tryTriggerXingtianSave(
+                  target,
+                  prevTargetHp,
+                );
 
                 if (actor.side === 'ally') {
                   totalDamageDealt += dmg;
@@ -870,8 +996,12 @@ export function simulateBattle(
                   targetMaxHp: target.maxHp,
                 });
 
+                if (targetXingtianSaved) {
+                  emitXingtianSaveShield(target, round, events);
+                }
+
                 if (lifestealPct > 0 && actor.alive && actor.hp < actor.maxHp) {
-                  const healScale = actor.side === 'ally' ? healAmpMult : 1;
+                  const healScale = getSideHealAmp(actor.side);
                   const healAmt = Math.max(
                     1,
                     Math.round(dmg * lifestealPct * healScale),
@@ -888,7 +1018,7 @@ export function simulateBattle(
                   });
                 }
 
-                if (target.hp <= 0) {
+                if (!targetXingtianSaved && target.hp <= 0) {
                   target.alive = false;
                   events.push({
                     type: 'unit_ko',
@@ -897,6 +1027,7 @@ export function simulateBattle(
                     killerUid: actor.uid,
                   });
                 } else if (
+                  target.hp > 0 &&
                   target.side === 'ally' &&
                   artifactKind === 'reflect_shield' &&
                   dmg > 0
@@ -925,7 +1056,12 @@ export function simulateBattle(
                     );
                     const actorShieldAbs = Math.min(actor.shield, reflectDmg);
                     actor.shield -= actorShieldAbs;
+                    const prevActorHp = actor.hp;
                     actor.hp = Math.max(0, actor.hp - (reflectDmg - actorShieldAbs));
+                    const actorXingtianSaved = tryTriggerXingtianSave(
+                      actor,
+                      prevActorHp,
+                    );
                     totalDamageDealt += reflectDmg;
                     events.push({
                       type: 'damage',
@@ -941,7 +1077,9 @@ export function simulateBattle(
                       targetShieldAfter: actor.shield,
                       targetMaxHp: actor.maxHp,
                     });
-                    if (actor.hp <= 0) {
+                    if (actorXingtianSaved) {
+                      emitXingtianSaveShield(actor, round, events);
+                    } else if (actor.hp <= 0) {
                       actor.alive = false;
                       events.push({
                         type: 'unit_ko',
@@ -958,7 +1096,7 @@ export function simulateBattle(
                 skill.target.startsWith('ally_') || skill.target === 'self'
                   ? targets
                   : [actor];
-              const healScale = actor.side === 'ally' ? healAmpMult : 1;
+              const healScale = getSideHealAmp(actor.side);
               for (const t of healTargets) {
                 if (!t.alive) continue;
                 if (rng() > eff.chance) continue;
@@ -1045,6 +1183,9 @@ export function simulateBattle(
               for (const t of targets) {
                 if (!t.alive) continue;
                 if (rng() > eff.chance) continue;
+                if (eff.kind === 'stun' && isStunResistedByPassive(t, rng)) {
+                  continue;
+                }
                 const dotDmg =
                   eff.kind === 'burn' || eff.kind === 'poison'
                     ? Math.max(
@@ -1074,7 +1215,7 @@ export function simulateBattle(
           actor.alive &&
           actor.hp < actor.maxHp
         ) {
-          const healScale = actor.side === 'ally' ? healAmpMult : 1;
+          const healScale = getSideHealAmp(actor.side);
           const healAmt = Math.max(
             1,
             Math.round(actor.maxHp * 0.03 * healScale),
@@ -1107,9 +1248,10 @@ export function simulateBattle(
     if (!hasAlive(allyUnits) || !hasAlive(enemyUnits)) break;
 
     // End-of-round 4pc niepan rune regen
+    const allyEndHealAmp = getSideHealAmp('ally');
     for (const ally of allyUnits) {
       if (!ally.alive || !ally.hasRoundEndRuneRegen || ally.hp >= ally.maxHp) continue;
-      const healAmt = Math.max(1, Math.round(ally.maxHp * 0.06 * healAmpMult));
+      const healAmt = Math.max(1, Math.round(ally.maxHp * 0.06 * allyEndHealAmp));
       ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
       events.push({
         type: 'heal',

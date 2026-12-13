@@ -1,2 +1,11 @@
-export { guofengAudio, GuofengAudio, type BgmMode } from './guofengAudio';
+export {
+  guofengAudio,
+  GuofengAudio,
+  type AudioDiagnostics,
+  type BgmMode,
+} from './guofengAudio';
+export {
+  playAudioForBattleEvent,
+  type BattleAudioBridgeOptions,
+} from './battleAudioBridge';
 export { useAudio } from './useAudio';

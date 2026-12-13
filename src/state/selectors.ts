@@ -19,6 +19,11 @@ import type {
   OwnedBeast,
 } from '../types/game';
 import {
+  computeRuneSalvageReward,
+  getAllEquippedRuneUids,
+  quickUpgradeFormationAction,
+} from './batchActions';
+import {
   applyDailyResetIfNeeded,
   computePendingIdleRewards,
   getActiveStance,
@@ -417,5 +422,89 @@ export function getFormationSynergyReport(
     activeCombos,
     nearActivationBonds,
     nearActivationCombos,
+  };
+}
+
+export interface BatchRecommendations {
+  salvageableRRunesCount: number;
+  salvageableRRewards: { spiritStones: number; artifactEssence: number };
+  salvageableSRRunesCount: number;
+  salvageableSRRewards: { spiritStones: number; artifactEssence: number };
+  canQuickUpgradeFormation: boolean;
+  lowestDeployedLevel: number | null;
+  quickUpgradeAffordableSteps: number;
+  devourableRFodderCount: number;
+  devourableSRFodderCount: number;
+  savedPresetCount: number;
+  recentBattleCount: number;
+}
+
+/** Computes batch QoL recommendations (salvageable runes, quick-upgrade potential, fodder count, presets & history). */
+export function getBatchRecommendations(
+  state: GameState
+): BatchRecommendations {
+  const equippedRunes = getAllEquippedRuneUids(state);
+  let salvageableRRunesCount = 0;
+  let rStones = 0;
+  let rEssence = 0;
+  let salvageableSRRunesCount = 0;
+  let srStones = 0;
+  let srEssence = 0;
+
+  for (const rune of state.runes) {
+    if (equippedRunes.has(rune.uid)) continue;
+    if (rune.rarity === 'R' || rune.rarity === 'SR') {
+      const reward = computeRuneSalvageReward(rune);
+      salvageableSRRunesCount += 1;
+      srStones += reward.spiritStones;
+      srEssence += reward.artifactEssence;
+      if (rune.rarity === 'R') {
+        salvageableRRunesCount += 1;
+        rStones += reward.spiritStones;
+        rEssence += reward.artifactEssence;
+      }
+    }
+  }
+
+  const beastByUid = new Map(state.beasts.map((b) => [b.uid, b]));
+  const deployedSet = new Set(
+    state.formation.filter((u): u is string => Boolean(u))
+  );
+  let lowestDeployedLevel: number | null = null;
+  for (const uid of deployedSet) {
+    const b = beastByUid.get(uid);
+    if (!b) continue;
+    if (lowestDeployedLevel === null || b.level < lowestDeployedLevel) {
+      lowestDeployedLevel = b.level;
+    }
+  }
+
+  const quickUpgradeSim = quickUpgradeFormationAction(state, 20);
+
+  let devourableRFodderCount = 0;
+  let devourableSRFodderCount = 0;
+  for (const b of state.beasts) {
+    if (b.locked || deployedSet.has(b.uid)) continue;
+    const rarity = BEAST_MAP[b.templateId]?.rarity;
+    if (rarity === 'R') {
+      devourableRFodderCount += 1;
+      devourableSRFodderCount += 1;
+    } else if (rarity === 'SR') {
+      devourableSRFodderCount += 1;
+    }
+  }
+
+  return {
+    salvageableRRunesCount,
+    salvageableRRewards: { spiritStones: rStones, artifactEssence: rEssence },
+    salvageableSRRunesCount,
+    salvageableSRRewards: { spiritStones: srStones, artifactEssence: srEssence },
+    canQuickUpgradeFormation: quickUpgradeSim.upgradedSteps > 0,
+    lowestDeployedLevel,
+    quickUpgradeAffordableSteps: quickUpgradeSim.upgradedSteps,
+    devourableRFodderCount,
+    devourableSRFodderCount,
+    savedPresetCount: state.formationPresets?.length ?? 0,
+    recentBattleCount: state.recentBattles?.length ?? 0,
   };
 }

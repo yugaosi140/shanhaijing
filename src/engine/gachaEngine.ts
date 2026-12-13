@@ -232,3 +232,138 @@ export function calculateRebirthRefund(beast: OwnedBeast): {
     beastExp,
   };
 }
+
+export interface SummonRateEntry {
+  rarity: Rarity;
+  label: string;
+  probability: number;
+  percentage: number;
+}
+
+export interface SummonRateBreakdown {
+  currentPity: number;
+  pityThreshold: number;
+  pullsRemaining: number;
+  isPityReady: boolean;
+  rates: Record<Rarity, number>;
+  entries: SummonRateEntry[];
+}
+
+export interface NextEvolutionPreview {
+  canEvolve: boolean;
+  isMaxEvolution: boolean;
+  currentStage: EvolutionStage;
+  nextStage: EvolutionStage | null;
+  currentName: string;
+  nextName: string | null;
+  nextTitle: string | null;
+  requiredDevourCount: number;
+  remainingDevours: number;
+  statMultGainPct: number;
+}
+
+export function getSummonRateBreakdown(
+  currentPity: number,
+): SummonRateBreakdown {
+  const pityThreshold = 50;
+  const safePity = Number.isFinite(currentPity)
+    ? Math.max(0, Math.min(pityThreshold - 1, Math.floor(currentPity)))
+    : 0;
+  const isPityReady = safePity >= pityThreshold - 1;
+  const pullsRemaining = Math.max(1, pityThreshold - safePity);
+
+  const activePool: Rarity[] = isPityReady ? ['UR', 'SP'] : RARITY_ORDER;
+  const totalWeight = activePool.reduce(
+    (sum, r) => sum + (RARITY_META[r]?.rateWeight ?? 1),
+    0,
+  );
+
+  const rates: Record<Rarity, number> = {
+    R: 0,
+    SR: 0,
+    SSR: 0,
+    UR: 0,
+    SP: 0,
+  };
+
+  for (const r of activePool) {
+    const prob = (RARITY_META[r]?.rateWeight ?? 1) / (totalWeight || 1);
+    rates[r] = Number(prob.toFixed(6));
+  }
+
+  const entries: SummonRateEntry[] = RARITY_ORDER.map((rarity) => ({
+    rarity,
+    label: RARITY_META[rarity]?.label ?? rarity,
+    probability: rates[rarity],
+    percentage: Number((rates[rarity] * 100).toFixed(2)),
+  }));
+
+  return {
+    currentPity: safePity,
+    pityThreshold,
+    pullsRemaining,
+    isPityReady,
+    rates,
+    entries,
+  };
+}
+
+const EVOLUTION_DEVOUR_REQUIREMENTS: Record<1 | 2 | 3, number> = {
+  1: 2,
+  2: 5,
+  3: 10,
+};
+
+export function getNextEvolutionPreview(
+  beast: OwnedBeast,
+): NextEvolutionPreview {
+  const tpl = BEAST_MAP[beast.templateId];
+  const curStage = (
+    Number.isFinite(beast.evolution)
+      ? Math.max(0, Math.min(3, Math.floor(beast.evolution)))
+      : 0
+  ) as EvolutionStage;
+  const devourCount = Number.isFinite(beast.devourCount)
+    ? Math.max(0, Math.floor(beast.devourCount))
+    : 0;
+
+  const curDef = tpl?.evolutions.find((e) => e.stage === curStage);
+  if (curStage >= 3) {
+    return {
+      canEvolve: false,
+      isMaxEvolution: true,
+      currentStage: curStage,
+      nextStage: null,
+      currentName: curDef?.name ?? tpl?.name ?? beast.templateId,
+      nextName: null,
+      nextTitle: null,
+      requiredDevourCount: 10,
+      remainingDevours: 0,
+      statMultGainPct: 0,
+    };
+  }
+
+  const nextStage = (curStage + 1) as 1 | 2 | 3;
+  const nextDef = tpl?.evolutions.find((e) => e.stage === nextStage);
+  const requiredDevourCount = EVOLUTION_DEVOUR_REQUIREMENTS[nextStage];
+  const remainingDevours = Math.max(0, requiredDevourCount - devourCount);
+  const curMult = curDef?.statMult ?? 1;
+  const nextMult = nextDef?.statMult ?? curMult;
+  const statMultGainPct = Math.max(
+    0,
+    Math.round((nextMult / Math.max(0.01, curMult) - 1) * 100),
+  );
+
+  return {
+    canEvolve: true,
+    isMaxEvolution: false,
+    currentStage: curStage,
+    nextStage,
+    currentName: curDef?.name ?? tpl?.name ?? beast.templateId,
+    nextName: nextDef?.name ?? null,
+    nextTitle: nextDef?.title ?? null,
+    requiredDevourCount,
+    remainingDevours,
+    statMultGainPct,
+  };
+}

@@ -2,6 +2,17 @@ import type { AudioSettings, Rarity, VfxStyle } from '../types/game';
 
 export type BgmMode = 'home' | 'battle' | 'boss' | 'summon' | 'victory';
 
+export interface AudioDiagnostics {
+  unlocked: boolean;
+  contextState: AudioContextState | 'uninitialized';
+  currentBgmMode: BgmMode | null;
+  pendingBgmMode: BgmMode | null;
+  tensionLevel: 0 | 1 | 2;
+  reverbReady: boolean;
+  pannerSupported: boolean;
+  settings: AudioSettings;
+}
+
 const PENTATONIC_SCALE: readonly number[] = [
   293.66, // 0: D4
   329.63, // 1: E4
@@ -134,6 +145,8 @@ export class GuofengAudio {
   private gestureHooked = false;
   private visibilityHooked = false;
   private pausedByVisibility = false;
+  private pannerSupported = false;
+  private tensionLevel: 0 | 1 | 2 = 0;
   private bgmTimer: ReturnType<typeof setInterval> | null = null;
   private currentBgmMode: BgmMode | null = null;
   private pendingBgmMode: BgmMode | null = null;
@@ -149,6 +162,23 @@ export class GuofengAudio {
 
   public getSettings(): AudioSettings {
     return { ...this.settings };
+  }
+
+  public getAudioDiagnostics(): AudioDiagnostics {
+    return {
+      unlocked: this.unlocked,
+      contextState: this.ctx ? this.ctx.state : 'uninitialized',
+      currentBgmMode: this.currentBgmMode,
+      pendingBgmMode: this.pendingBgmMode,
+      tensionLevel: this.tensionLevel,
+      reverbReady: Boolean(this.reverbConvolver && this.reverbWetGain),
+      pannerSupported: this.pannerSupported,
+      settings: this.getSettings(),
+    };
+  }
+
+  public setBattleTension(level: 0 | 1 | 2): void {
+    this.tensionLevel = level === 2 ? 2 : level === 1 ? 1 : 0;
   }
 
   public subscribe(listener: SettingsListener): () => void {
@@ -223,6 +253,9 @@ export class GuofengAudio {
 
   public startBgm(mode: BgmMode): void {
     this.pendingBgmMode = mode;
+    if (mode === 'home') {
+      this.tensionLevel = 0;
+    }
     this.hookFirstGesture();
     this.hookVisibilityChange();
 
@@ -266,6 +299,7 @@ export class GuofengAudio {
     this.pendingBgmMode = null;
     this.currentBgmMode = null;
     this.pausedByVisibility = false;
+    this.tensionLevel = 0;
     this.stopSchedulerOnly();
     this.fadeOutCurrentBgmSession();
   }
@@ -440,19 +474,20 @@ export class GuofengAudio {
     }
   }
 
-  public playSkill(style: VfxStyle, isUltimate: boolean): void {
+  public playSkill(style: VfxStyle, isUltimate: boolean, pan?: number): void {
     const ctx = this.prepareSfxContext();
     if (!ctx || !this.sfxGain) return;
 
     try {
       const t = ctx.currentTime;
       const scale = isUltimate ? 1.3 : 0.95;
+      const dest = this.resolvePanDest(ctx, this.sfxGain, pan, 1600);
 
       switch (style) {
         case 'fire': {
           this.triggerFilteredNoise(
             ctx,
-            this.sfxGain,
+            dest,
             t,
             isUltimate ? 0.52 : 0.3,
             1600,
@@ -463,7 +498,7 @@ export class GuofengAudio {
           );
           this.triggerPitchSweep(
             ctx,
-            this.sfxGain,
+            dest,
             t,
             isUltimate ? 540 : 400,
             95,
@@ -476,7 +511,7 @@ export class GuofengAudio {
         case 'water': {
           this.triggerFilteredNoise(
             ctx,
-            this.sfxGain,
+            dest,
             t,
             isUltimate ? 0.48 : 0.28,
             500,
@@ -485,17 +520,17 @@ export class GuofengAudio {
             'bandpass',
             1500,
           );
-          this.triggerSineTone(ctx, this.sfxGain, t + 0.04, NOTE.G5, 0.22, 0.18 * scale);
+          this.triggerSineTone(ctx, dest, t + 0.04, NOTE.G5, 0.22, 0.18 * scale);
           if (isUltimate) {
-            this.triggerSineTone(ctx, this.sfxGain, t + 0.11, NOTE.D5, 0.32, 0.2);
-            this.triggerGuzhengPluck(ctx, this.sfxGain, t + 0.16, NOTE.A5, 0.85, 0.24);
+            this.triggerSineTone(ctx, dest, t + 0.11, NOTE.D5, 0.32, 0.2);
+            this.triggerGuzhengPluck(ctx, dest, t + 0.16, NOTE.A5, 0.85, 0.24);
           }
           break;
         }
         case 'thunder': {
           this.triggerFilteredNoise(
             ctx,
-            this.sfxGain,
+            dest,
             t,
             isUltimate ? 0.38 : 0.22,
             2800,
@@ -504,10 +539,10 @@ export class GuofengAudio {
             'highpass',
             700,
           );
-          this.triggerPitchSweep(ctx, this.sfxGain, t, 960, 120, 0.16, 'sawtooth', 0.2 * scale);
+          this.triggerPitchSweep(ctx, dest, t, 960, 120, 0.16, 'sawtooth', 0.2 * scale);
           this.triggerDrumHit(
             ctx,
-            this.sfxGain,
+            dest,
             t + 0.03,
             110,
             38,
@@ -519,7 +554,7 @@ export class GuofengAudio {
         case 'wind': {
           this.triggerFilteredNoise(
             ctx,
-            this.sfxGain,
+            dest,
             t,
             isUltimate ? 0.5 : 0.28,
             750,
@@ -528,16 +563,16 @@ export class GuofengAudio {
             'bandpass',
             2200,
           );
-          this.triggerBambooFlute(ctx, this.sfxGain, t + 0.02, NOTE.E5, 0.24, 0.16 * scale);
+          this.triggerBambooFlute(ctx, dest, t + 0.02, NOTE.E5, 0.24, 0.16 * scale);
           if (isUltimate) {
-            this.triggerBambooFlute(ctx, this.sfxGain, t + 0.14, NOTE.A5, 0.42, 0.22);
+            this.triggerBambooFlute(ctx, dest, t + 0.14, NOTE.A5, 0.42, 0.22);
           }
           break;
         }
         case 'ink': {
           this.triggerFilteredNoise(
             ctx,
-            this.sfxGain,
+            dest,
             t,
             isUltimate ? 0.42 : 0.24,
             1200,
@@ -546,26 +581,26 @@ export class GuofengAudio {
             'bandpass',
             320,
           );
-          this.triggerGuzhengPluck(ctx, this.sfxGain, t + 0.02, NOTE.D3, 0.85, 0.32 * scale);
+          this.triggerGuzhengPluck(ctx, dest, t + 0.02, NOTE.D3, 0.85, 0.32 * scale);
           if (isUltimate) {
-            this.triggerGuzhengPluck(ctx, this.sfxGain, t + 0.1, NOTE.A3, 1.0, 0.3);
-            this.triggerTempleGong(ctx, this.sfxGain, t + 0.14, NOTE.D2, 1.4, 0.26);
+            this.triggerGuzhengPluck(ctx, dest, t + 0.1, NOTE.A3, 1.0, 0.3);
+            this.triggerTempleGong(ctx, dest, t + 0.14, NOTE.D2, 1.4, 0.26);
           }
           break;
         }
         case 'gold': {
-          this.triggerGuzhengPluck(ctx, this.sfxGain, t, NOTE.D5, 0.9, 0.28 * scale);
-          this.triggerSineTone(ctx, this.sfxGain, t + 0.03, NOTE.A5, 0.45, 0.2 * scale);
+          this.triggerGuzhengPluck(ctx, dest, t, NOTE.D5, 0.9, 0.28 * scale);
+          this.triggerSineTone(ctx, dest, t + 0.03, NOTE.A5, 0.45, 0.2 * scale);
           if (isUltimate) {
-            this.triggerTempleGong(ctx, this.sfxGain, t + 0.04, NOTE.D3, 1.7, 0.32);
-            this.triggerSineTone(ctx, this.sfxGain, t + 0.1, NOTE.D6, 0.6, 0.18);
+            this.triggerTempleGong(ctx, dest, t + 0.04, NOTE.D3, 1.7, 0.32);
+            this.triggerSineTone(ctx, dest, t + 0.1, NOTE.D6, 0.6, 0.18);
           }
           break;
         }
         case 'void': {
           this.triggerPitchSweep(
             ctx,
-            this.sfxGain,
+            dest,
             t,
             280,
             52,
@@ -575,7 +610,7 @@ export class GuofengAudio {
           );
           this.triggerPitchSweep(
             ctx,
-            this.sfxGain,
+            dest,
             t + 0.03,
             292,
             49,
@@ -583,77 +618,80 @@ export class GuofengAudio {
             'sine',
             0.24 * scale,
           );
-          this.triggerFilteredNoise(ctx, this.sfxGain, t, 0.36, 360, 2.5, 0.18 * scale, 'lowpass');
+          this.triggerFilteredNoise(ctx, dest, t, 0.36, 360, 2.5, 0.18 * scale, 'lowpass');
           break;
         }
         case 'jade': {
-          this.triggerWoodblockOrJade(ctx, this.sfxGain, t, NOTE.D5, 0.35, 0.26 * scale);
-          this.triggerSineTone(ctx, this.sfxGain, t + 0.04, NOTE.G5, 0.45, 0.18 * scale);
+          this.triggerWoodblockOrJade(ctx, dest, t, NOTE.D5, 0.35, 0.26 * scale);
+          this.triggerSineTone(ctx, dest, t + 0.04, NOTE.G5, 0.45, 0.18 * scale);
           if (isUltimate) {
-            this.triggerGuzhengPluck(ctx, this.sfxGain, t + 0.08, NOTE.B4, 1.1, 0.26);
-            this.triggerBambooFlute(ctx, this.sfxGain, t + 0.14, NOTE.D5, 0.6, 0.18);
+            this.triggerGuzhengPluck(ctx, dest, t + 0.08, NOTE.B4, 1.1, 0.26);
+            this.triggerBambooFlute(ctx, dest, t + 0.14, NOTE.D5, 0.6, 0.18);
           }
           break;
         }
       }
 
       if (isUltimate) {
-        this.triggerDrumHit(ctx, this.sfxGain, t, 145, 45, 0.32, 0.28);
+        this.triggerDrumHit(ctx, dest, t, 145, 45, 0.32, 0.28);
       }
     } catch {
       // Safe no-op in headless/restricted contexts
     }
   }
 
-  public playHit(isCrit: boolean): void {
+  public playHit(isCrit: boolean, pan?: number): void {
     const ctx = this.prepareSfxContext();
     if (!ctx || !this.sfxGain) return;
     if (!this.canPlayThrottled('hit', 45)) return;
 
     try {
       const t = ctx.currentTime;
+      const dest = this.resolvePanDest(ctx, this.sfxGain, pan, 800);
       if (isCrit) {
-        this.triggerDrumHit(ctx, this.sfxGain, t, 190, 44, 0.24, 0.36);
-        this.triggerFilteredNoise(ctx, this.sfxGain, t, 0.12, 2400, 1.4, 0.22, 'highpass', 900);
-        this.triggerSineTone(ctx, this.sfxGain, t + 0.01, NOTE.A5, 0.18, 0.16);
+        this.triggerDrumHit(ctx, dest, t, 190, 44, 0.24, 0.36);
+        this.triggerFilteredNoise(ctx, dest, t, 0.12, 2400, 1.4, 0.22, 'highpass', 900);
+        this.triggerSineTone(ctx, dest, t + 0.01, NOTE.A5, 0.18, 0.16);
       } else {
-        this.triggerDrumHit(ctx, this.sfxGain, t, 150, 56, 0.16, 0.24);
-        this.triggerFilteredNoise(ctx, this.sfxGain, t, 0.07, 1300, 1.8, 0.14, 'bandpass');
+        this.triggerDrumHit(ctx, dest, t, 150, 56, 0.16, 0.24);
+        this.triggerFilteredNoise(ctx, dest, t, 0.07, 1300, 1.8, 0.14, 'bandpass');
       }
     } catch {
       // Safe no-op in headless/restricted contexts
     }
   }
 
-  public playShield(): void {
+  public playShield(pan?: number): void {
     const ctx = this.prepareSfxContext();
     if (!ctx || !this.sfxGain) return;
     if (!this.canPlayThrottled('shield', 60)) return;
 
     try {
       const t = ctx.currentTime;
+      const dest = this.resolvePanDest(ctx, this.sfxGain, pan, 1400);
       // 玄甲凝盾清磬声: resonant stone chime + firm low barrier pulse
-      this.triggerBianzhong(ctx, this.sfxGain, t, NOTE.A4, 0.95, 0.24);
-      this.triggerWoodblockOrJade(ctx, this.sfxGain, t + 0.015, NOTE.E5, 0.32, 0.2);
-      this.triggerDrumHit(ctx, this.sfxGain, t, 118, 62, 0.18, 0.18);
-      this.triggerShimmerHarmonic(ctx, this.sfxGain, t + 0.03, NOTE.A4, 0.7, 0.12);
+      this.triggerBianzhong(ctx, dest, t, NOTE.A4, 0.95, 0.24);
+      this.triggerWoodblockOrJade(ctx, dest, t + 0.015, NOTE.E5, 0.32, 0.2);
+      this.triggerDrumHit(ctx, dest, t, 118, 62, 0.18, 0.18);
+      this.triggerShimmerHarmonic(ctx, dest, t + 0.03, NOTE.A4, 0.7, 0.12);
     } catch {
       // Safe no-op when audio nodes fail
     }
   }
 
-  public playHeal(): void {
+  public playHeal(pan?: number): void {
     const ctx = this.prepareSfxContext();
     if (!ctx || !this.sfxGain) return;
     if (!this.canPlayThrottled('heal', 60)) return;
 
     try {
       const t = ctx.currentTime;
+      const dest = this.resolvePanDest(ctx, this.sfxGain, pan, 1200);
       // 甘露回春水滴玉音: bright upward droplet pop + jade dew harmonics
-      this.triggerPitchSweep(ctx, this.sfxGain, t, NOTE.D5, NOTE.D6, 0.12, 'sine', 0.18);
-      this.triggerWoodblockOrJade(ctx, this.sfxGain, t + 0.04, NOTE.G5, 0.35, 0.17);
-      this.triggerSineTone(ctx, this.sfxGain, t + 0.09, NOTE.A5, 0.42, 0.14);
-      this.triggerShimmerHarmonic(ctx, this.sfxGain, t + 0.08, NOTE.D5, 0.65, 0.1);
+      this.triggerPitchSweep(ctx, dest, t, NOTE.D5, NOTE.D6, 0.12, 'sine', 0.18);
+      this.triggerWoodblockOrJade(ctx, dest, t + 0.04, NOTE.G5, 0.35, 0.17);
+      this.triggerSineTone(ctx, dest, t + 0.09, NOTE.A5, 0.42, 0.14);
+      this.triggerShimmerHarmonic(ctx, dest, t + 0.08, NOTE.D5, 0.65, 0.1);
     } catch {
       // Safe no-op when audio nodes fail
     }
@@ -1065,20 +1103,94 @@ export class GuofengAudio {
     }
   }
 
-  public playKoImpact(): void {
+  public playKoImpact(pan?: number): void {
     const ctx = this.prepareSfxContext();
     if (!ctx || !this.sfxGain) return;
 
     try {
       const t = ctx.currentTime;
+      const dest = this.resolvePanDest(ctx, this.sfxGain, pan, 1600);
       // Low resonant taiko slam
-      this.triggerDrumHit(ctx, this.sfxGain, t, NOTE.D2 * 1.45, 30, 0.45, 0.42);
+      this.triggerDrumHit(ctx, dest, t, NOTE.D2 * 1.45, 30, 0.45, 0.42);
       // Ink-whoosh decay
-      this.triggerFilteredNoise(ctx, this.sfxGain, t + 0.01, 0.48, 1400, 1.8, 0.22, 'bandpass', 220);
-      this.triggerPitchSweep(ctx, this.sfxGain, t, 180, 46, 0.36, 'triangle', 0.2);
-      this.triggerTempleGong(ctx, this.sfxGain, t + 0.02, NOTE.D2, 1.35, 0.22);
+      this.triggerFilteredNoise(ctx, dest, t + 0.01, 0.48, 1400, 1.8, 0.22, 'bandpass', 220);
+      this.triggerPitchSweep(ctx, dest, t, 180, 46, 0.36, 'triangle', 0.2);
+      this.triggerTempleGong(ctx, dest, t + 0.02, NOTE.D2, 1.35, 0.22);
     } catch {
       // Safe no-op if audio nodes fail when triggered rapidly
+    }
+  }
+
+  public playBossRoar(): void {
+    const ctx = this.prepareSfxContext();
+    if (!ctx || !this.sfxGain) return;
+    if (!this.canPlayThrottled('boss_roar', 120)) return;
+
+    try {
+      const t = ctx.currentTime;
+      // 洪荒凶兽震啸: deep beast growl + sub taiko + bronze gong rumble
+      this.triggerDrumHit(ctx, this.sfxGain, t, NOTE.D2 * 1.4, 28, 0.55, 0.42);
+      this.triggerPitchSweep(ctx, this.sfxGain, t, 165, 58, 0.65, 'sawtooth', 0.18);
+      this.triggerPitchSweep(ctx, this.sfxGain, t + 0.04, 148, 49, 0.62, 'triangle', 0.24);
+      this.triggerFilteredNoise(ctx, this.sfxGain, t, 0.55, 520, 1.8, 0.22, 'bandpass', 180);
+      this.triggerTempleGong(ctx, this.sfxGain, t + 0.03, NOTE.D2, 2.0, 0.28);
+    } catch {
+      // Safe no-op in headless/restricted contexts
+    }
+  }
+
+  public playRuneSalvage(): void {
+    const ctx = this.prepareSfxContext();
+    if (!ctx || !this.sfxGain) return;
+    if (!this.canPlayThrottled('rune_salvage', 60)) return;
+
+    try {
+      const t = ctx.currentTime;
+      // 符印熔炼分解: jade crack + descending metallic sparks + essence absorption
+      this.triggerWoodblockOrJade(ctx, this.sfxGain, t, NOTE.A5, 0.16, 0.2);
+      this.triggerFilteredNoise(ctx, this.sfxGain, t + 0.01, 0.22, 2400, 1.9, 0.15, 'bandpass', 620);
+      this.triggerPitchSweep(ctx, this.sfxGain, t + 0.04, NOTE.D5, NOTE.D4, 0.28, 'triangle', 0.18);
+      this.triggerBianzhong(ctx, this.sfxGain, t + 0.08, NOTE.G4, 0.75, 0.18);
+      this.triggerShimmerHarmonic(ctx, this.sfxGain, t + 0.12, NOTE.D5, 0.65, 0.11);
+    } catch {
+      // Safe no-op in headless/restricted contexts
+    }
+  }
+
+  public playPresetSwitch(): void {
+    const ctx = this.prepareSfxContext();
+    if (!ctx || !this.sfxGain) return;
+    if (!this.canPlayThrottled('preset_switch', 45)) return;
+
+    try {
+      const t = ctx.currentTime;
+      // 阵型预设切换: crisp jade seal double-tap + fifth lift
+      this.triggerWoodblockOrJade(ctx, this.sfxGain, t, NOTE.D5, 0.14, 0.18);
+      this.triggerWoodblockOrJade(ctx, this.sfxGain, t + 0.055, NOTE.A5, 0.2, 0.18);
+      this.triggerGuzhengPluck(ctx, this.sfxGain, t + 0.03, NOTE.D5, 0.55, 0.15);
+    } catch {
+      // Safe no-op in headless/restricted contexts
+    }
+  }
+
+  public playComboChargeReady(): void {
+    const ctx = this.prepareSfxContext();
+    if (!ctx || !this.sfxGain) return;
+    if (!this.canPlayThrottled('combo_ready', 120)) return;
+
+    try {
+      const t = ctx.currentTime;
+      // 合击蓄能就绪: crystalline bianzhong + bright pentatonic triad shimmer
+      const triad = [NOTE.G5, NOTE.A5, NOTE.D6];
+      triad.forEach((freq, idx) => {
+        const offset = idx * 0.055;
+        this.triggerWoodblockOrJade(ctx, this.sfxGain!, t + offset, freq, 0.32, 0.18);
+        this.triggerSineTone(ctx, this.sfxGain!, t + offset, freq, 0.42, 0.12);
+      });
+      this.triggerBianzhong(ctx, this.sfxGain, t + 0.06, NOTE.D5, 1.15, 0.2);
+      this.triggerShimmerHarmonic(ctx, this.sfxGain, t + 0.12, NOTE.A5, 0.95, 0.14);
+    } catch {
+      // Safe no-op in headless/restricted contexts
     }
   }
 
@@ -1272,6 +1384,7 @@ export class GuofengAudio {
       this.bgmGain = bgmGain;
       this.sfxGain = sfxGain;
       this.noiseBuffer = this.createNoiseBuffer(ctx);
+      this.pannerSupported = typeof ctx.createStereoPanner === 'function';
       this.initReverbBus(ctx, masterGain);
 
       this.syncGains();
@@ -1338,6 +1451,54 @@ export class GuofengAudio {
     }
 
     return buffer;
+  }
+
+  private resolvePanDest(
+    ctx: AudioContext,
+    baseDest: AudioNode,
+    pan?: number,
+    cleanupMs = 1800,
+  ): AudioNode {
+    if (
+      typeof pan !== 'number' ||
+      !Number.isFinite(pan) ||
+      Math.abs(pan) <= 0.005 ||
+      !this.pannerSupported ||
+      typeof ctx.createStereoPanner !== 'function'
+    ) {
+      return baseDest;
+    }
+
+    try {
+      const panner = ctx.createStereoPanner();
+      const clamped = Math.max(-1, Math.min(1, pan));
+      if (panner.pan && typeof panner.pan.setValueAtTime === 'function') {
+        panner.pan.setValueAtTime(clamped, ctx.currentTime);
+      } else if (panner.pan) {
+        panner.pan.value = clamped;
+      }
+      panner.connect(baseDest);
+
+      const timer = setTimeout(() => {
+        try {
+          panner.disconnect();
+        } catch {
+          // Ignore disconnect errors if context closed
+        }
+      }, cleanupMs);
+      if (
+        typeof timer === 'object' &&
+        timer !== null &&
+        'unref' in timer &&
+        typeof (timer as { unref?: () => void }).unref === 'function'
+      ) {
+        (timer as { unref: () => void }).unref();
+      }
+
+      return panner;
+    } catch {
+      return baseDest;
+    }
   }
 
   private connectWithReverb(node: AudioNode, dest: AudioNode, sendWet: boolean): void {
@@ -1453,9 +1614,9 @@ export class GuofengAudio {
       case 'home':
         return 0.42;
       case 'battle':
-        return 0.24;
+        return this.tensionLevel === 2 ? 0.21 : this.tensionLevel === 1 ? 0.225 : 0.24;
       case 'boss':
-        return 0.21;
+        return this.tensionLevel === 2 ? 0.185 : this.tensionLevel === 1 ? 0.198 : 0.21;
       case 'summon':
         return 0.34;
       case 'victory':
@@ -1551,21 +1712,29 @@ export class GuofengAudio {
     if (mode === 'battle') {
       const idx = BATTLE_MELODY_64[s64];
       const freq = PENTATONIC_SCALE[idx];
+      const tensionBoost = this.tensionLevel * 0.025;
 
       // Section B / C feature brisk guzheng tremolo (疾风古筝轮指) on accented beats
-      if ((s64 >= 16 && s64 < 48 && s64 % 8 === 0) || s64 === 48 || s64 === 56) {
-        this.triggerGuzhengTremolo(this.ctx, dest, t, freq, 3, 0.055, 0.18);
+      if (
+        (s64 >= 16 && s64 < 48 && s64 % 8 === 0) ||
+        s64 === 48 ||
+        s64 === 56 ||
+        (this.tensionLevel === 2 && s64 % 8 === 4)
+      ) {
+        this.triggerGuzhengTremolo(this.ctx, dest, t, freq, 3, 0.055, 0.18 + tensionBoost);
       } else {
-        this.triggerGuzhengPluck(this.ctx, dest, t, freq, 0.72, 0.22);
+        this.triggerGuzhengPluck(this.ctx, dest, t, freq, 0.72, 0.22 + tensionBoost);
       }
 
-      // War drum groove + dramatic drum fill turnaround (战鼓过门) at steps 58..63
+      // War drum groove + dramatic drum fill turnaround (战鼓过门) + dynamic tension pulse
       if (s64 >= 58) {
         this.triggerDrumHit(this.ctx, dest, t, 140 + (s64 - 58) * 12, 48, 0.16, 0.26);
       } else if (s64 % 4 === 0) {
-        this.triggerDrumHit(this.ctx, dest, t, 125, 46, 0.22, 0.28);
+        this.triggerDrumHit(this.ctx, dest, t, 125, 46, 0.22, 0.28 + tensionBoost);
       } else if (s64 % 4 === 2) {
-        this.triggerDrumHit(this.ctx, dest, t, 165, 70, 0.12, 0.16);
+        this.triggerDrumHit(this.ctx, dest, t, 165, 70, 0.12, 0.16 + tensionBoost * 0.6);
+      } else if (this.tensionLevel >= 1 && s64 % 4 === 3) {
+        this.triggerDrumHit(this.ctx, dest, t, 185, 82, 0.09, 0.11 + this.tensionLevel * 0.03);
       }
 
       // Bamboo flute phrases
@@ -1577,8 +1746,8 @@ export class GuofengAudio {
         this.triggerBambooFlute(this.ctx, dest, t, NOTE.G5, 0.6, 0.15);
       }
 
-      // Battle war horn calls entering B and C sections
-      if (s64 === 16 || s64 === 48) {
+      // Battle war horn calls entering B and C sections (and extra call at tension 2)
+      if (s64 === 16 || s64 === 48 || (this.tensionLevel === 2 && s64 === 32)) {
         this.triggerWarHorn(this.ctx, dest, t, s64 === 48 ? NOTE.A2 * 2 : NOTE.D3, 0.85, 0.16);
       }
       return;
@@ -1587,22 +1756,23 @@ export class GuofengAudio {
     if (mode === 'boss') {
       const idx = BOSS_MELODY_64[s64];
       const freq = PENTATONIC_SCALE[idx];
+      const tensionBoost = this.tensionLevel * 0.025;
 
-      if (s64 >= 32 && s64 % 8 === 4) {
-        this.triggerGuzhengTremolo(this.ctx, dest, t, freq, 3, 0.048, 0.2);
+      if ((s64 >= 32 && s64 % 8 === 4) || (this.tensionLevel === 2 && s64 % 8 === 0)) {
+        this.triggerGuzhengTremolo(this.ctx, dest, t, freq, 3, 0.048, 0.2 + tensionBoost);
       } else {
-        this.triggerGuzhengPluck(this.ctx, dest, t, freq, 0.58, 0.24);
+        this.triggerGuzhengPluck(this.ctx, dest, t, freq, 0.58, 0.24 + tensionBoost);
       }
 
       // Heavy primordial taiko + syncopated oppression + climax fill
       if (s64 >= 56 && s64 % 2 === 0) {
         this.triggerDrumHit(this.ctx, dest, t, NOTE.D2 * 1.5, 34, 0.28, 0.4);
       } else if (s64 % 4 === 0) {
-        this.triggerDrumHit(this.ctx, dest, t, NOTE.D2 * 1.35, 34, 0.34, 0.42);
+        this.triggerDrumHit(this.ctx, dest, t, NOTE.D2 * 1.35, 34, 0.34, 0.42 + tensionBoost);
         this.triggerFilteredNoise(this.ctx, dest, t, 0.055, 680, 1.6, 0.14, 'bandpass');
       } else if (s64 % 4 === 2) {
-        this.triggerDrumHit(this.ctx, dest, t, NOTE.A2, 52, 0.2, 0.26);
-      } else if (s64 % 8 === 7) {
+        this.triggerDrumHit(this.ctx, dest, t, NOTE.A2, 52, 0.2, 0.26 + tensionBoost * 0.6);
+      } else if (s64 % 8 === 7 || (this.tensionLevel >= 1 && s64 % 4 === 3)) {
         this.triggerDrumHit(this.ctx, dest, t, NOTE.E3, 68, 0.12, 0.18);
       }
 
@@ -1624,7 +1794,7 @@ export class GuofengAudio {
       } else if (s64 === 10 || s64 === 42 || s64 === 50) {
         this.triggerBambooFlute(this.ctx, dest, t, NOTE.A5, 0.65, 0.18);
       }
-      if (s64 === 24 || s64 === 48) {
+      if (s64 === 24 || s64 === 48 || (this.tensionLevel === 2 && s64 === 8)) {
         this.triggerWarHorn(this.ctx, dest, t, NOTE.D3, 0.9, 0.18);
       }
       return;

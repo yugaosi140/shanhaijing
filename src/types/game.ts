@@ -572,6 +572,28 @@ export interface SectTechState {
   critLv: number;
 }
 
+export type FormationPresetId = 'main' | 'arena' | 'boss';
+
+export interface FormationPreset {
+  id: FormationPresetId;
+  name: string;
+  formation: (string | null)[];
+  stanceId: FormationStanceId;
+  artifactId: string | null;
+  updatedAt: number;
+}
+
+export interface BattleHistoryEntry {
+  id: string;
+  mode: 'stage' | 'tower' | 'boss' | 'realm' | 'arena';
+  stageName: string;
+  won: boolean;
+  totalRounds: number;
+  totalDamageDealt: number;
+  timestamp: number;
+  mvpTemplateId?: string;
+}
+
 export interface GameState {
   version: number;
   activeTab: ActiveTab;
@@ -615,4 +637,6 @@ export interface GameState {
   sectPrayedDate: string | null;
   sectTech: SectTechState;
   lastDailyResetDate?: string | null;
+  formationPresets?: FormationPreset[];
+  recentBattles?: BattleHistoryEntry[];
 }

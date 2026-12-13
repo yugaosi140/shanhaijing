@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { STANCE_MAP } from '../data';
 import { guofengAudio } from '../audio';
 import type {
   ActiveTab,
@@ -14,6 +15,7 @@ import type {
   BeastSkin,
   ChapterStage,
   EvolutionStage,
+  FormationPresetId,
   FormationStanceId,
   GameState,
   OwnedBeast,
@@ -23,6 +25,15 @@ import type {
   SecretRealmNodeKind,
   SectTechState,
 } from '../types/game';
+import {
+  batchDevourLowRarityAction,
+  batchSalvageRunesAction,
+  loadFormationPresetAction,
+  quickUpgradeFormationAction,
+  saveFormationPresetAction,
+  setBeastSkinAction,
+} from './batchActions';
+import { recoverLatestBackup, saveRollingBackup } from './saveManager';
 import {
   SAVE_STORAGE_KEY,
   applyDailyResetIfNeeded,
@@ -98,6 +109,11 @@ export interface GameStoreContextValue {
   toggleLockBeast: (uid: string) => void;
   setFormationSlot: (slotIndex: number, uid: string | null) => void;
   autoBestFormation: () => void;
+  applyFormationPreset: (
+    formationUids: (string | null)[],
+    stanceId?: FormationStanceId,
+    artifactId?: string | null
+  ) => boolean;
   resolveBattleResult: (
     mode: 'stage' | 'tower' | 'boss' | 'realm' | 'arena',
     snapshot: BattleSnapshot,
@@ -147,6 +163,31 @@ export interface GameStoreContextValue {
   redeemArenaShop: (item: 'egg' | 'essence' | 'rune') => { message: string } | null;
   updateAudioSettings: (patch: Partial<AudioSettings>) => void;
   resetSave: () => void;
+  batchSalvageRunes: (maxRarity: 'R' | 'SR') => {
+    salvagedCount: number;
+    spiritStones: number;
+    artifactEssence: number;
+  };
+  quickUpgradeFormation: (maxSteps?: number) => {
+    upgradedSteps: number;
+    spentStones: number;
+    spentExp: number;
+  };
+  batchDevourLowRarity: (
+    targetUid: string,
+    maxFodderRarity?: 'R' | 'SR',
+    limit?: number
+  ) => {
+    evolved: boolean;
+    newEvolution: EvolutionStage;
+    expGained: number;
+    bonusGainedPct: number;
+    consumedCount: number;
+  } | null;
+  setBeastSkin: (uid: string, skin: BeastSkin) => boolean;
+  saveFormationPreset: (presetId: FormationPresetId, name?: string) => void;
+  loadFormationPreset: (presetId: FormationPresetId) => boolean;
+  recoverLatestSaveBackup: () => boolean;
 }
 
 const GameStoreContext = createContext<GameStoreContextValue | null>(null);
@@ -335,6 +376,45 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
     applyMutation((prev) => autoBestFormationAction(prev));
   }, [applyMutation]);
 
+  const applyFormationPreset = useCallback(
+    (
+      formationUids: (string | null)[],
+      stanceId?: FormationStanceId,
+      artifactId?: string | null
+    ): boolean => {
+      let applied = false;
+      applyMutation((prev) => {
+        const validSet = new Set(prev.beasts.map((b) => b.uid));
+        const seen = new Set<string>();
+        const nextFormation: (string | null)[] = [null, null, null, null, null];
+        for (let i = 0; i < 5; i++) {
+          const candidate = formationUids[i] ?? null;
+          if (candidate && validSet.has(candidate) && !seen.has(candidate)) {
+            nextFormation[i] = candidate;
+            seen.add(candidate);
+          }
+        }
+        if (seen.size === 0) return prev;
+        applied = true;
+
+        const nextStance =
+          stanceId && STANCE_MAP[stanceId] ? stanceId : prev.stanceId;
+        const ownsArtifact =
+          artifactId && prev.artifacts.some((a) => a.artifactId === artifactId);
+        const nextArtifact = ownsArtifact ? artifactId : prev.equippedArtifactId;
+
+        return {
+          ...prev,
+          formation: nextFormation,
+          stanceId: nextStance,
+          equippedArtifactId: nextArtifact,
+        };
+      });
+      return applied;
+    },
+    [applyMutation]
+  );
+
   const resolveBattleResult = useCallback(
     (
       mode: 'stage' | 'tower' | 'boss' | 'realm' | 'arena',
@@ -464,6 +544,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
     (code: string) => {
       const imported = importSaveCodeAction(code);
       if (!imported) return false;
+      saveRollingBackup(stateRef.current);
       applyMutation(() => imported);
       return true;
     },
@@ -608,6 +689,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const resetSave = useCallback(() => {
+    saveRollingBackup(stateRef.current);
     const fresh = createInitialState();
     applyMutation(() => fresh);
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -617,6 +699,95 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
         // Ignore
       }
     }
+  }, [applyMutation]);
+
+  const batchSalvageRunes = useCallback(
+    (maxRarity: 'R' | 'SR') => {
+      const outcome = batchSalvageRunesAction(stateRef.current, maxRarity);
+      if (outcome.salvagedCount > 0) {
+        applyMutation(() => outcome.nextState);
+      }
+      return {
+        salvagedCount: outcome.salvagedCount,
+        spiritStones: outcome.spiritStones,
+        artifactEssence: outcome.artifactEssence,
+      };
+    },
+    [applyMutation]
+  );
+
+  const quickUpgradeFormation = useCallback(
+    (maxSteps = 20) => {
+      const outcome = quickUpgradeFormationAction(stateRef.current, maxSteps);
+      if (outcome.upgradedSteps > 0) {
+        applyMutation(() => outcome.nextState);
+      }
+      return {
+        upgradedSteps: outcome.upgradedSteps,
+        spentStones: outcome.spentStones,
+        spentExp: outcome.spentExp,
+      };
+    },
+    [applyMutation]
+  );
+
+  const batchDevourLowRarity = useCallback(
+    (
+      targetUid: string,
+      maxFodderRarity: 'R' | 'SR' = 'R',
+      limit = 6
+    ) => {
+      const outcome = batchDevourLowRarityAction(
+        stateRef.current,
+        targetUid,
+        maxFodderRarity,
+        limit
+      );
+      if (!outcome) return null;
+      applyMutation(() => outcome.nextState);
+      return {
+        evolved: outcome.evolved,
+        newEvolution: outcome.newEvolution,
+        expGained: outcome.expGained,
+        bonusGainedPct: outcome.bonusGainedPct,
+        consumedCount: outcome.consumedCount,
+      };
+    },
+    [applyMutation]
+  );
+
+  const setBeastSkin = useCallback(
+    (uid: string, skin: BeastSkin) => {
+      const nextState = setBeastSkinAction(stateRef.current, uid, skin);
+      if (!nextState) return false;
+      applyMutation(() => nextState);
+      return true;
+    },
+    [applyMutation]
+  );
+
+  const saveFormationPreset = useCallback(
+    (presetId: FormationPresetId, name?: string) => {
+      applyMutation((prev) => saveFormationPresetAction(prev, presetId, name));
+    },
+    [applyMutation]
+  );
+
+  const loadFormationPreset = useCallback(
+    (presetId: FormationPresetId) => {
+      const nextState = loadFormationPresetAction(stateRef.current, presetId);
+      if (!nextState) return false;
+      applyMutation(() => nextState);
+      return true;
+    },
+    [applyMutation]
+  );
+
+  const recoverLatestSaveBackup = useCallback(() => {
+    const recovered = recoverLatestBackup();
+    if (!recovered) return false;
+    applyMutation(() => recovered);
+    return true;
   }, [applyMutation]);
 
   return React.createElement(
@@ -636,6 +807,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
         toggleLockBeast,
         setFormationSlot,
         autoBestFormation,
+        applyFormationPreset,
         resolveBattleResult,
         claimQuest,
         claimAdventureChoice,
@@ -666,6 +838,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
         redeemArenaShop,
         updateAudioSettings,
         resetSave,
+        batchSalvageRunes,
+        quickUpgradeFormation,
+        batchDevourLowRarity,
+        setBeastSkin,
+        saveFormationPreset,
+        loadFormationPreset,
+        recoverLatestSaveBackup,
       },
     },
     children

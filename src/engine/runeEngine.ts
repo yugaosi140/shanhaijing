@@ -160,3 +160,36 @@ export function getActiveRuneSetBonuses(
     };
   }).filter((entry) => entry.has2pc);
 }
+
+const RUNE_SALVAGE_BASE: Record<Rarity, { stones: number; essence: number }> = {
+  R: { stones: 60, essence: 8 },
+  SR: { stones: 120, essence: 16 },
+  SSR: { stones: 240, essence: 32 },
+  UR: { stones: 450, essence: 60 },
+  SP: { stones: 800, essence: 100 },
+};
+
+export function getRuneEnhanceCost(level: number): number {
+  const safeLv = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 1;
+  return 200 * safeLv;
+}
+
+export function getRuneSalvageValue(rune: OwnedRune): {
+  spiritStones: number;
+  artifactEssence: number;
+} {
+  const base = RUNE_SALVAGE_BASE[rune.rarity] ?? RUNE_SALVAGE_BASE.R;
+  const lv = Number.isFinite(rune.level) ? Math.max(1, Math.floor(rune.level)) : 1;
+  return {
+    spiritStones: base.stones + (lv - 1) * 90,
+    artifactEssence: base.essence + (lv - 1) * 5,
+  };
+}
+
+export function compareRunePowerDelta(
+  current: OwnedRune | null | undefined,
+  candidate: OwnedRune,
+): number {
+  const curScore = current ? computeRunePowerScore(current) : 0;
+  return computeRunePowerScore(candidate) - curScore;
+}
