@@ -1,18 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {
-  CheckCircle2,
-  Compass,
-  Crown,
-  Flame,
-  Heart,
-  RefreshCw,
-  ShieldAlert,
-  Sparkles,
-  Store,
-  Swords,
-  TowerControl,
-  X,
-} from 'lucide-react';
+import { getBeastArtUrl, getSceneArtUrl } from '../assets/artManifest';
 import { guofengAudio } from '../audio';
 import { renderBeastPortraitDataUrl } from '../canvas';
 import {
@@ -36,6 +23,21 @@ import type {
 } from '../types/game';
 import { RARITY_COLORS, formatPower } from './BeastCard';
 import type { ScreenProps } from './HomeHub';
+import {
+  AdventureIcon,
+  ArenaIcon,
+  ArenaMedalIcon,
+  CheckSealIcon,
+  CloseSealIcon,
+  CrownSealIcon,
+  HeartVitalIcon,
+  RefreshSealIcon,
+  SecretRealmIcon,
+  ShopLanternIcon,
+  SparkSealIcon,
+  TowerIcon,
+  WorldBossIcon,
+} from './icons';
 
 type DungeonSubTab = 'story' | 'tower' | 'boss' | 'realm' | 'arena';
 
@@ -154,61 +156,78 @@ export const DungeonHub: React.FC<ScreenProps> = ({
           type="button"
           className={`gf-subtab-btn ${subTab === 'story' ? 'active' : ''}`}
           data-testid="subtab-story"
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}
           onClick={() => {
             guofengAudio.playClick();
             setSubTab('story');
           }}
         >
-          主线
+          <AdventureIcon size={12} active={subTab === 'story'} />
+          <span>主线</span>
         </button>
         <button
           type="button"
           className={`gf-subtab-btn ${subTab === 'tower' ? 'active' : ''}`}
           data-testid="subtab-tower"
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}
           onClick={() => {
             guofengAudio.playClick();
             setSubTab('tower');
           }}
         >
-          镇妖塔
+          <TowerIcon size={12} active={subTab === 'tower'} />
+          <span>镇妖塔</span>
         </button>
         <button
           type="button"
           className={`gf-subtab-btn ${subTab === 'boss' ? 'active' : ''}`}
           data-testid="subtab-boss"
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}
           onClick={() => {
             guofengAudio.playClick();
             setSubTab('boss');
           }}
         >
-          凶兽
+          <WorldBossIcon size={12} active={subTab === 'boss'} />
+          <span>凶兽</span>
         </button>
         <button
           type="button"
           className={`gf-subtab-btn ${subTab === 'realm' ? 'active' : ''}`}
           data-testid="subtab-realm"
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}
           onClick={() => {
             guofengAudio.playClick();
             setSubTab('realm');
           }}
         >
-          秘境
+          <SecretRealmIcon size={12} active={subTab === 'realm'} />
+          <span>秘境</span>
         </button>
         <button
           type="button"
           className={`gf-subtab-btn ${subTab === 'arena' ? 'active' : ''}`}
           data-testid="subtab-arena"
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}
           onClick={() => {
             guofengAudio.playClick();
             setSubTab('arena');
           }}
         >
-          演武台
+          <ArenaIcon size={12} active={subTab === 'arena'} />
+          <span>演武台</span>
         </button>
       </div>
 
       {/* ① 山海主线 */}
-      {subTab === 'story' && (
+      {subTab === 'story' && (() => {
+        const chapterBackdrop =
+          stagesInChapter[0]?.backdrop ?? currentStage?.backdrop ?? 'nanshan';
+        const chapterSceneUrl = getSceneArtUrl(chapterBackdrop);
+        const activeChapterName =
+          stagesInChapter[0]?.chapterName ?? currentStage?.chapterName ?? '南山经';
+
+        return (
         <>
           <section className="gf-panel">
             <div className="gf-panel-header">
@@ -217,6 +236,65 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                 已通关 {state.clearedStageIds.length}/{CHAPTER_STAGES.length}
               </span>
             </div>
+
+            {chapterSceneUrl && (
+              <div
+                style={{
+                  position: 'relative',
+                  height: 70,
+                  borderRadius: 10,
+                  overflow: 'hidden',
+                  border: '1px solid var(--border-gold)',
+                  marginBottom: 8,
+                  background: '#0b0908',
+                }}
+              >
+                <img
+                  src={chapterSceneUrl}
+                  alt={activeChapterName}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    opacity: 0.72,
+                  }}
+                />
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    background:
+                      'linear-gradient(90deg, rgba(11,9,8,0.88) 0%, rgba(11,9,8,0.45) 55%, rgba(11,9,8,0.8) 100%)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '0 12px',
+                  }}
+                >
+                  <div>
+                    <div
+                      className="guofeng-title"
+                      style={{ fontSize: 15, color: 'var(--ink-gold-bright)' }}
+                    >
+                      卷宗 · {activeChapterName}
+                    </div>
+                    <div className="gf-muted" style={{ fontSize: 10 }}>
+                      山海异境 · 踏破荒古险峰
+                    </div>
+                  </div>
+                  <span
+                    className="gf-badge"
+                    style={{
+                      background: 'rgba(14,11,9,0.82)',
+                      border: '1px solid var(--border-gold)',
+                      color: '#ffe19c',
+                    }}
+                  >
+                    第 {selectedChapter} 卷
+                  </span>
+                </div>
+              </div>
+            )}
 
             <div className="chapter-strip" style={{ marginBottom: 8 }}>
               {chapters.map((ch) => (
@@ -271,7 +349,7 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                     )
                   }
                 >
-                  <Swords size={14} />
+                  <AdventureIcon size={14} />
                   挑战当前关
                 </button>
               </div>
@@ -306,11 +384,11 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                       {stage.isBoss ? (
-                        <Crown size={15} color="#ff8a7a" />
+                        <CrownSealIcon size={15} />
                       ) : isCleared ? (
-                        <CheckCircle2 size={15} color="var(--ink-jade-bright)" />
+                        <CheckSealIcon size={15} />
                       ) : (
-                        <Swords size={14} color="var(--ink-gold)" />
+                        <AdventureIcon size={14} />
                       )}
                       <span
                         style={{
@@ -424,7 +502,8 @@ export const DungeonHub: React.FC<ScreenProps> = ({
             })()}
           </section>
         </>
-      )}
+        );
+      })()}
 
       {/* ② 昆仑镇妖塔 */}
       {subTab === 'tower' && (
@@ -444,64 +523,94 @@ export const DungeonHub: React.FC<ScreenProps> = ({
 
           <div
             style={{
+              position: 'relative',
+              overflow: 'hidden',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
               gap: 10,
-              padding: '12px 10px',
+              padding: '14px 10px',
               borderRadius: 12,
               border: '1px solid var(--border-gold)',
               background:
                 'radial-gradient(circle at 50% 25%, rgba(63, 184, 154, 0.16), rgba(14, 11, 9, 0.95) 75%)',
             }}
           >
-            <TowerControl size={38} color="var(--ink-jade-bright)" />
+            {getSceneArtUrl('kunlun') && (
+              <img
+                src={getSceneArtUrl('kunlun')}
+                alt=""
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  opacity: 0.24,
+                  pointerEvents: 'none',
+                }}
+              />
+            )}
             <div
-              className="guofeng-title"
-              style={{ fontSize: 17, color: 'var(--ink-gold-bright)' }}
+              style={{
+                position: 'relative',
+                zIndex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 10,
+                width: '100%',
+              }}
             >
-              {towerStage.name}
-            </div>
-            <div className="gf-muted" style={{ textAlign: 'center' }}>
-              每登 5 层必得仙玉与异兽蛋重赏，镇压万妖无尽攀登！
-            </div>
+              <TowerIcon size={44} />
+              <div
+                className="guofeng-title"
+                style={{ fontSize: 17, color: 'var(--ink-gold-bright)' }}
+              >
+                {towerStage.name}
+              </div>
+              <div className="gf-muted" style={{ textAlign: 'center' }}>
+                每登 5 层必得仙玉与异兽蛋重赏，镇压万妖无尽攀登！
+              </div>
 
-            <div className="gf-pill-row" style={{ justifyContent: 'center' }}>
-              {towerStage.enemies.map((enemy, idx) => {
-                const tpl = BEAST_MAP[enemy.templateId];
-                return (
-                  <span
-                    key={`tower-e-${idx}`}
-                    className="gf-badge"
-                    style={{
-                      background: 'rgba(15,12,10,0.9)',
-                      border: '1px solid var(--border-gold)',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    {tpl?.name ?? enemy.templateId} Lv.{enemy.level}
-                  </span>
-                );
-              })}
-            </div>
+              <div className="gf-pill-row" style={{ justifyContent: 'center' }}>
+                {towerStage.enemies.map((enemy, idx) => {
+                  const tpl = BEAST_MAP[enemy.templateId];
+                  return (
+                    <span
+                      key={`tower-e-${idx}`}
+                      className="gf-badge"
+                      style={{
+                        background: 'rgba(15,12,10,0.9)',
+                        border: '1px solid var(--border-gold)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      {tpl?.name ?? enemy.templateId} Lv.{enemy.level}
+                    </span>
+                  );
+                })}
+              </div>
 
-            <div style={{ fontSize: 12, color: 'var(--ink-jade-bright)', fontWeight: 700 }}>
-              通关奖励：灵石+{towerStage.rewards.spiritStones} · 修为+{towerStage.rewards.beastExp}
-              {towerStage.rewards.jade ? ` · 仙玉+${towerStage.rewards.jade}` : ''}
-              {towerStage.rewards.eggs ? ` · 异兽蛋+${towerStage.rewards.eggs}` : ''}
-            </div>
+              <div style={{ fontSize: 12, color: 'var(--ink-jade-bright)', fontWeight: 700 }}>
+                通关奖励：灵石+{towerStage.rewards.spiritStones} · 修为+{towerStage.rewards.beastExp}
+                {towerStage.rewards.jade ? ` · 仙玉+${towerStage.rewards.jade}` : ''}
+                {towerStage.rewards.eggs ? ` · 异兽蛋+${towerStage.rewards.eggs}` : ''}
+              </div>
 
-            <button
-              type="button"
-              className="gf-btn gf-btn-lg gf-btn-jade"
-              data-testid="btn-challenge-tower"
-              onClick={() =>
-                launchBattle('tower', towerStage, `昆仑镇妖塔 第${state.towerFloor}层`)
-              }
-            >
-              <Swords size={15} />
-              登塔镇妖
-            </button>
+              <button
+                type="button"
+                className="gf-btn gf-btn-lg gf-btn-jade"
+                data-testid="btn-challenge-tower"
+                onClick={() =>
+                  launchBattle('tower', towerStage, `昆仑镇妖塔 第${state.towerFloor}层`)
+                }
+              >
+                <AdventureIcon size={15} />
+                登塔镇妖
+              </button>
+            </div>
           </div>
         </section>
       )}
@@ -524,6 +633,8 @@ export const DungeonHub: React.FC<ScreenProps> = ({
 
           <div
             style={{
+              position: 'relative',
+              overflow: 'hidden',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
@@ -535,39 +646,89 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                 'radial-gradient(circle at 50% 25%, rgba(201, 64, 56, 0.24), rgba(14, 10, 9, 0.96) 75%)',
             }}
           >
-            {(() => {
-              const bossSpec = bossStage.enemies[0];
-              const bossTpl = bossSpec ? BEAST_MAP[bossSpec.templateId] : undefined;
-              const bossPortrait = bossTpl
-                ? renderBeastPortraitDataUrl(bossTpl, bossSpec.evolution, 180)
-                : '';
-              return (
-                <>
-                  {bossPortrait ? (
-                    <img
-                      src={bossPortrait}
-                      alt={bossTpl?.name ?? '洪荒凶兽'}
-                      style={{ width: 96, height: 96, objectFit: 'contain' }}
-                    />
-                  ) : (
-                    <ShieldAlert size={40} color="#ff8a7a" />
-                  )}
+            {getSceneArtUrl('dahuang') && (
+              <img
+                src={getSceneArtUrl('dahuang')}
+                alt=""
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  opacity: 0.22,
+                  pointerEvents: 'none',
+                }}
+              />
+            )}
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 10,
+                width: '100%',
+              }}
+            >
+              {(() => {
+                const bossSpec =
+                  bossStage.enemies.find((e) => e.slotIndex === 2) ??
+                  bossStage.enemies[1] ??
+                  bossStage.enemies[0];
+                const bossTpl = bossSpec ? BEAST_MAP[bossSpec.templateId] : undefined;
+                const bossAiArt = bossTpl ? getBeastArtUrl(bossTpl.id) : null;
+                const bossPortrait = bossTpl
+                  ? bossAiArt ??
+                    renderBeastPortraitDataUrl(bossTpl, bossSpec.evolution, 180)
+                  : '';
+                return (
+                  <>
+                    {bossPortrait ? (
+                      <div
+                        style={{
+                          width: 102,
+                          height: 102,
+                          borderRadius: 14,
+                          border: '1.5px solid rgba(242, 82, 68, 0.78)',
+                          boxShadow: '0 0 22px rgba(242, 82, 68, 0.35)',
+                          background: 'rgba(11, 9, 8, 0.92)',
+                          overflow: 'hidden',
+                          display: 'grid',
+                          placeItems: 'center',
+                        }}
+                      >
+                        <img
+                          src={bossPortrait}
+                          alt={bossTpl?.name ?? '洪荒凶兽'}
+                          style={{
+                            width: bossAiArt ? '100%' : 94,
+                            height: bossAiArt ? '100%' : 94,
+                            objectFit: bossAiArt ? 'cover' : 'contain',
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      <WorldBossIcon size={42} />
+                    )}
 
-                  <div
-                    className="guofeng-title"
-                    style={{ fontSize: 17, color: '#ffb4ac' }}
-                  >
-                    {bossStage.name}
-                  </div>
-
-                  {bossTpl && (
-                    <div className="gf-muted" style={{ marginTop: -6 }}>
-                      今日轮换凶兽：{bossTpl.name} · {bossTpl.title}
+                    <div
+                      className="guofeng-title"
+                      style={{ fontSize: 17, color: '#ffb4ac' }}
+                    >
+                      {bossStage.name}
                     </div>
-                  )}
-                </>
-              );
-            })()}
+
+                    {bossTpl && (
+                      <div className="gf-muted" style={{ marginTop: -6 }}>
+                        今日轮换凶兽：{bossTpl.name} · {bossTpl.title}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
 
             <div
               style={{
@@ -647,9 +808,10 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                 launchBattle('boss', bossStage, `洪荒讨伐 · ${bossStage.name}`)
               }
             >
-              <Flame size={15} />
+              <WorldBossIcon size={15} />
               讨伐洪荒凶兽
             </button>
+            </div>
           </div>
         </section>
       )}
@@ -687,7 +849,7 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                   );
                 }}
               >
-                <RefreshCw size={12} />
+                <RefreshSealIcon size={12} />
                 {!state.secretRealm
                   ? '开启秘境'
                   : state.secretRealm.completed
@@ -745,7 +907,8 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                               color: RARITY_COLORS[relic.rarity].color,
                             }}
                           >
-                            ✦ {relic.name}
+                            <SparkSealIcon size={11} />
+                            {relic.name}
                           </span>
                         );
                       })}
@@ -776,18 +939,18 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                         </div>
                         <div className={`realm-nodes-grid ${gridClass}`}>
                           {layerNodes.map((node) => {
-                            const Icon =
+                            const NodeIcon =
                               node.kind === 'boss'
-                                ? Crown
+                                ? CrownSealIcon
                                 : node.kind === 'relic'
-                                  ? Sparkles
+                                  ? SparkSealIcon
                                   : node.kind === 'spring'
-                                    ? Heart
+                                    ? HeartVitalIcon
                                     : node.kind === 'merchant'
-                                      ? Store
+                                      ? ShopLanternIcon
                                       : node.kind === 'elite'
-                                        ? Flame
-                                        : Swords;
+                                        ? WorldBossIcon
+                                        : AdventureIcon;
 
                             return (
                               <button
@@ -800,17 +963,9 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                                 } ${node.completed ? 'completed' : ''}`}
                                 onClick={() => handleTriggerRealmNode(node)}
                               >
-                                <Icon
-                                  size={16}
-                                  color={
-                                    node.completed
-                                      ? 'var(--ink-jade-bright)'
-                                      : node.kind === 'boss'
-                                        ? '#ff8a7a'
-                                        : node.kind === 'merchant'
-                                          ? '#6ce3c4'
-                                          : 'var(--ink-gold-bright)'
-                                  }
+                                <NodeIcon
+                                  size={17}
+                                  active={node.unlocked && !node.completed}
                                 />
                                 <span
                                   style={{
@@ -848,7 +1003,7 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                   textAlign: 'center',
                 }}
               >
-                <Compass size={36} color="var(--ink-gold)" />
+                <SecretRealmIcon size={38} />
                 <div className="gf-subtext">
                   五重洪荒秘境中蕴藏太古法宝灵萃、上古遗物、云游秘商与灵泉祝福，选择难度后即可启程！
                 </div>
@@ -866,7 +1021,7 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                 <div className="gf-modal">
                   <div className="gf-panel-header" style={{ marginBottom: 0 }}>
                     <h3 className="gf-section-title" style={{ fontSize: 16 }}>
-                      <Sparkles size={15} color="var(--ink-gold)" />
+                      <SparkSealIcon size={15} />
                       洪荒遗物三选一
                     </h3>
                   </div>
@@ -932,7 +1087,7 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                 <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
                   <div className="gf-panel-header" style={{ marginBottom: 0 }}>
                     <h3 className="gf-section-title" style={{ fontSize: 16 }}>
-                      <Store size={15} color="var(--ink-jade-bright)" />
+                      <ShopLanternIcon size={15} />
                       云游神秘商人
                     </h3>
                     <button
@@ -945,7 +1100,7 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                       }}
                       aria-label="离开秘商"
                     >
-                      <X size={14} />
+                      <CloseSealIcon size={14} />
                     </button>
                   </div>
 
@@ -1033,9 +1188,14 @@ export const DungeonHub: React.FC<ScreenProps> = ({
           <div className="gf-panel">
             <div className="gf-panel-header">
               <div>
-                <h2 className="gf-section-title">山海演武台</h2>
-                <div className="gf-muted">
-                  演武勋章：<strong style={{ color: '#ffe19c' }}>{state.arenaMedals}</strong> · 今日胜场 {state.arenaWinsToday}
+                <h2 className="gf-section-title">
+                  <ArenaIcon size={15} /> 山海演武台
+                </h2>
+                <div className="gf-muted" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <ArenaMedalIcon size={12} />
+                  <span>
+                    演武勋章：<strong style={{ color: '#ffe19c' }}>{state.arenaMedals}</strong> · 今日胜场 {state.arenaWinsToday}
+                  </span>
                 </div>
               </div>
 
@@ -1065,8 +1225,19 @@ export const DungeonHub: React.FC<ScreenProps> = ({
               }}
               data-testid="arena-shop"
             >
-              <div className="gf-muted" style={{ marginBottom: 6, fontWeight: 700, color: 'var(--ink-gold)' }}>
-                演武勋章兑换阁（当前勋章：{state.arenaMedals}）
+              <div
+                className="gf-muted"
+                style={{
+                  marginBottom: 6,
+                  fontWeight: 700,
+                  color: 'var(--ink-gold)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+              >
+                <ShopLanternIcon size={13} />
+                <span>演武勋章兑换阁（当前勋章：{state.arenaMedals}）</span>
               </div>
               <div className="arena-shop-grid">
                 {ARENA_SHOP_ITEMS.map((item) => {
@@ -1170,7 +1341,7 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                           );
                         }}
                       >
-                        <Swords size={12} />
+                        <AdventureIcon size={12} />
                         {surpassed ? '切磋' : '挑战'}
                       </button>
                     </div>

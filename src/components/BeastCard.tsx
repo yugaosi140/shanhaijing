@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Lock, Shield, Sparkles } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { getBeastArtUrl } from '../assets/artManifest';
 import { renderBeastPortraitDataUrl } from '../canvas';
 import { BEAST_MAP } from '../data';
 import { computeBeastStats } from '../engine';
@@ -12,6 +12,14 @@ import type {
   Rarity,
   SectTechState,
 } from '../types/game';
+import {
+  FactionCrestIcon,
+  LockSealIcon,
+  PowerEmblemIcon,
+  RoleEmblemIcon,
+  SparkSealIcon,
+  StarJadeIcon,
+} from './icons';
 
 export const RARITY_COLORS: Record<Rarity, { color: string; bg: string }> = {
   R: { color: '#9bb2c7', bg: 'linear-gradient(135deg, #4b5d6e, #2d3842)' },
@@ -71,6 +79,7 @@ export const BeastCard: React.FC<BeastCardProps> = ({
   testId,
 }) => {
   const template = templateProp ?? BEAST_MAP[beast.templateId];
+  const [aiFailed, setAiFailed] = useState(false);
 
   const stats = useMemo(
     () =>
@@ -88,15 +97,18 @@ export const BeastCard: React.FC<BeastCardProps> = ({
     [beast, codexCount, equippedRunes, sectTech]
   );
 
-  const portraitUrl = useMemo(() => {
-    if (!template) return '';
+  const skinMode: BeastSkin = beast.skin ?? 'classic';
+  const aiArtUrl = template && !aiFailed ? getBeastArtUrl(template.id) : null;
+
+  const fallbackPortraitUrl = useMemo(() => {
+    if (!template || aiArtUrl) return '';
     return renderBeastPortraitDataUrl(
       template,
       beast.evolution,
       160,
-      beast.skin ?? 'classic'
+      skinMode
     );
-  }, [template, beast.evolution, beast.skin]);
+  }, [template, aiArtUrl, beast.evolution, skinMode]);
 
   if (!template) return null;
 
@@ -104,10 +116,8 @@ export const BeastCard: React.FC<BeastCardProps> = ({
     template.evolutions.find((e) => e.stage === beast.evolution) ??
     template.evolutions[0];
   const rarityStyle = RARITY_COLORS[template.rarity];
-  const starDisplay =
-    beast.stars <= 5
-      ? '★'.repeat(beast.stars)
-      : `✦${beast.stars}星`;
+  const imgSrc = aiArtUrl ?? fallbackPortraitUrl;
+  const isAiArt = Boolean(aiArtUrl);
 
   return (
     <button
@@ -118,17 +128,22 @@ export const BeastCard: React.FC<BeastCardProps> = ({
       onClick={onClick}
       data-testid={testId}
     >
-      <div className="beast-card-media">
-        {portraitUrl ? (
+      <div className={`beast-card-media evo-aura-${beast.evolution}`}>
+        {imgSrc ? (
           <img
-            src={portraitUrl}
+            src={imgSrc}
             alt={evoDef?.name ?? template.name}
-            className="beast-card-img"
+            className={`beast-card-img ${isAiArt ? `is-ai-art skin-${skinMode}` : ''}`}
             loading="lazy"
+            onError={() => {
+              if (aiArtUrl && !aiFailed) setAiFailed(true);
+            }}
           />
         ) : (
-          <Sparkles size={28} color={rarityStyle.color} />
+          <SparkSealIcon size={28} color={rarityStyle.color} />
         )}
+
+        {isAiArt && <div className="beast-card-media-vignette" />}
 
         <span
           className="beast-card-rarity-seal"
@@ -138,6 +153,7 @@ export const BeastCard: React.FC<BeastCardProps> = ({
         </span>
 
         <span className="beast-card-faction-badge">
+          <FactionCrestIcon faction={template.faction} size={10} />
           {FACTION_LABELS[template.faction]}
         </span>
 
@@ -150,28 +166,44 @@ export const BeastCard: React.FC<BeastCardProps> = ({
 
         {beast.locked && (
           <span className="beast-card-lock-badge" title="已锁定">
-            <Lock size={9} />
+            <LockSealIcon size={10} />
           </span>
         )}
       </div>
 
       <div className="beast-card-body">
         <div className="beast-card-name-row">
-          <span className="beast-card-name">
-            {evoDef?.name ?? template.name}
+          <span className="beast-card-name" style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+            <RoleEmblemIcon role={template.role} size={10} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {evoDef?.name ?? template.name}
+            </span>
           </span>
           <span className="beast-card-lv">Lv.{beast.level}</span>
         </div>
 
         <div className="beast-card-stars" aria-label={`${beast.stars}星`}>
-          <span>{starDisplay}</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
+            {beast.stars <= 5 ? (
+              Array.from({ length: beast.stars }, (_, i) => (
+                <StarJadeIcon key={i} size={9} />
+              ))
+            ) : (
+              <>
+                <StarJadeIcon size={10} />
+                <span style={{ fontSize: 9, fontWeight: 700, color: '#ffe19c' }}>
+                  {beast.stars}星
+                </span>
+              </>
+            )}
+          </span>
           {deployed && <span className="beast-card-deployed-tag">上阵</span>}
         </div>
 
         {!compact && (
           <div className="beast-card-power">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-              <Shield size={9} color="var(--ink-gold)" />
+              <PowerEmblemIcon size={10} />
               {formatPower(stats.power)}
             </span>
             {beast.devourCount > 0 && (

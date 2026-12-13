@@ -1,18 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  BookOpen,
-  Compass,
-  Flame,
-  Gem,
-  Home,
-  LayoutGrid,
-  Sparkles,
-  Swords,
-  Volume2,
-  VolumeX,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react';
 import { guofengAudio } from './audio';
 import { BattleCanvas } from './canvas';
 import {
@@ -23,6 +9,22 @@ import {
   HomeHub,
   SummonAltar,
 } from './components';
+import {
+  AudioOffIcon,
+  AudioOnIcon,
+  BeastEggIcon,
+  ExpPillIcon,
+  ImmortalJadeIcon,
+  NavBeastsIcon,
+  NavCodexIcon,
+  NavDungeonIcon,
+  NavFormationIcon,
+  NavHomeIcon,
+  NavSummonIcon,
+  PowerEmblemIcon,
+  SpiritStoneIcon,
+  type GuofengIconProps,
+} from './components/icons';
 import {
   CHAPTER_STAGES,
   REALM_DIFFICULTY_META,
@@ -64,14 +66,14 @@ const NAV_TABS: {
   id: ActiveTab;
   label: string;
   testId: string;
-  Icon: LucideIcon;
+  Icon: React.FC<GuofengIconProps>;
 }[] = [
-  { id: 'home', label: '山海界', testId: 'tab-home', Icon: Home },
-  { id: 'summon', label: '祭坛', testId: 'tab-summon', Icon: Sparkles },
-  { id: 'beasts', label: '异兽', testId: 'tab-beasts', Icon: Flame },
-  { id: 'formation', label: '布阵', testId: 'tab-formation', Icon: LayoutGrid },
-  { id: 'dungeon', label: '历练', testId: 'tab-dungeon', Icon: Swords },
-  { id: 'codex', label: '图鉴', testId: 'tab-codex', Icon: BookOpen },
+  { id: 'home', label: '山海界', testId: 'tab-home', Icon: NavHomeIcon },
+  { id: 'summon', label: '祭坛', testId: 'tab-summon', Icon: NavSummonIcon },
+  { id: 'beasts', label: '异兽', testId: 'tab-beasts', Icon: NavBeastsIcon },
+  { id: 'formation', label: '布阵', testId: 'tab-formation', Icon: NavFormationIcon },
+  { id: 'dungeon', label: '历练', testId: 'tab-dungeon', Icon: NavDungeonIcon },
+  { id: 'codex', label: '图鉴', testId: 'tab-codex', Icon: NavCodexIcon },
 ];
 
 function formatCompact(num: number): string {
@@ -395,12 +397,12 @@ const GameShell: React.FC = () => {
         <header className="top-hud">
           <div className="top-hud-title-row">
             <div className="brand-seal">
-              <span className="brand-seal-badge">山</span>
+              <span className="brand-seal-badge">山海</span>
               <span className="brand-title-text">山海经</span>
             </div>
             <div className="top-hud-actions">
               <div className="power-pill" title="出战总战力">
-                <Zap size={12} />
+                <PowerEmblemIcon size={13} />
                 <span>战力 {formatCompact(teamPower)}</span>
               </div>
               <button
@@ -410,15 +412,15 @@ const GameShell: React.FC = () => {
                 aria-label={audioOn ? '关闭音效' : '开启音效'}
                 data-testid="btn-toggle-audio"
               >
-                {audioOn ? <Volume2 size={14} /> : <VolumeX size={14} />}
+                {audioOn ? <AudioOnIcon size={15} active /> : <AudioOffIcon size={15} />}
               </button>
             </div>
           </div>
 
           <div className="resource-strip">
             <div className="resource-chip">
-              <span className="resource-chip-icon" style={{ color: '#e6c278' }}>
-                <Compass size={13} />
+              <span className="resource-chip-icon">
+                <SpiritStoneIcon size={16} />
               </span>
               <div className="resource-chip-meta">
                 <span className="resource-chip-label">灵石</span>
@@ -429,8 +431,8 @@ const GameShell: React.FC = () => {
             </div>
 
             <div className="resource-chip">
-              <span className="resource-chip-icon" style={{ color: '#5ec2a4' }}>
-                <Gem size={13} />
+              <span className="resource-chip-icon">
+                <ImmortalJadeIcon size={16} />
               </span>
               <div className="resource-chip-meta">
                 <span className="resource-chip-label">仙玉</span>
@@ -441,8 +443,8 @@ const GameShell: React.FC = () => {
             </div>
 
             <div className="resource-chip">
-              <span className="resource-chip-icon" style={{ color: '#f2a93b' }}>
-                <Sparkles size={13} />
+              <span className="resource-chip-icon">
+                <BeastEggIcon size={16} />
               </span>
               <div className="resource-chip-meta">
                 <span className="resource-chip-label">异兽蛋</span>
@@ -453,8 +455,8 @@ const GameShell: React.FC = () => {
             </div>
 
             <div className="resource-chip">
-              <span className="resource-chip-icon" style={{ color: '#b975f5' }}>
-                <Flame size={13} />
+              <span className="resource-chip-icon">
+                <ExpPillIcon size={16} />
               </span>
               <div className="resource-chip-meta">
                 <span className="resource-chip-label">修为丹</span>
@@ -487,7 +489,7 @@ const GameShell: React.FC = () => {
                   setActiveTab(id);
                 }}
               >
-                <Icon size={18} />
+                <Icon size={20} active={active} />
                 <span>{label}</span>
               </button>
             );

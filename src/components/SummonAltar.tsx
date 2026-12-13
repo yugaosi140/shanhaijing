@@ -1,12 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Gem, Plus, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { guofengAudio } from '../audio';
+import {
+  getBeastArtUrl,
+  getItemArtUrl,
+  getSceneArtUrl,
+} from '../assets/artManifest';
 import { renderBeastPortraitDataUrl } from '../canvas';
 import { BEAST_MAP } from '../data';
 import { useGameStore } from '../state/gameStore';
 import type { OwnedBeast, Rarity } from '../types/game';
 import { FACTION_LABELS, RARITY_COLORS } from './BeastCard';
 import type { ScreenProps } from './HomeHub';
+import {
+  BeastEggIcon,
+  CloseSealIcon,
+  FactionCrestIcon,
+  ImmortalJadeIcon,
+  PlusSealIcon,
+  RoleEmblemIcon,
+  ShieldAuraIcon,
+  SparkSealIcon,
+} from './icons';
 
 interface SummonRevealState {
   beasts: OwnedBeast[];
@@ -27,6 +41,7 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
   const [isRitualShaking, setIsRitualShaking] = useState(false);
   const [reveal, setReveal] = useState<SummonRevealState | null>(null);
   const [buyModalOpen, setBuyModalOpen] = useState(false);
+  const [eggImgFailed, setEggImgFailed] = useState(false);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -82,7 +97,7 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
             : `孵化成功，获得 ${BEAST_MAP[outcome.beasts[0]?.templateId]?.name ?? '异兽'}！`
         );
       }
-    }, 380);
+    }, 680);
   };
 
   const handleBuyEggs = (count: number) => {
@@ -102,13 +117,25 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
   };
 
   const pityPct = Math.min(100, Math.round((state.pityCounter / 50) * 100));
+  const altarSceneUrl = getSceneArtUrl('altar');
+  const eggArtUrl = !eggImgFailed ? getItemArtUrl('primordialEgg') : '';
 
   return (
     <div className="screen-stack" data-testid="screen-summon">
       {/* Altar Stage */}
       <section className="altar-stage">
+        {altarSceneUrl && (
+          <div
+            className="altar-scenic-bg"
+            style={{ backgroundImage: `url(${altarSceneUrl})` }}
+          />
+        )}
+        <div className="altar-scenic-mask" />
+
         <div
           style={{
+            position: 'relative',
+            zIndex: 1,
             width: '100%',
             display: 'flex',
             alignItems: 'center',
@@ -134,27 +161,31 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
               setBuyModalOpen(true);
             }}
           >
-            <Plus size={12} />
+            <PlusSealIcon size={13} />
             仙玉购蛋
           </button>
         </div>
 
         <div className="altar-bagua-wrapper">
           <div className="altar-ring-outer" />
+          <div className="altar-ring-mid" />
           <div className="altar-ring-inner" />
           {isRitualShaking && <div className="altar-hatch-burst" />}
           <div className={`altar-egg-orb ${isRitualShaking ? 'shaking' : ''}`}>
-            <span className="altar-egg-rune">
-              {isRitualShaking ? '破' : '卦'}
-            </span>
-            <span
-              style={{
-                fontSize: 10,
-                fontWeight: 700,
-                color: '#462208',
-                marginTop: 2,
-              }}
-            >
+            {eggArtUrl ? (
+              <img
+                src={eggArtUrl}
+                alt="鸿蒙灵卵"
+                className="altar-egg-art"
+                onError={() => setEggImgFailed(true)}
+              />
+            ) : (
+              <span className="altar-egg-rune">
+                {isRitualShaking ? '破' : '卦'}
+              </span>
+            )}
+            {isRitualShaking && <div className="altar-egg-cracks" />}
+            <span className="altar-egg-label-chip">
               {isRitualShaking ? '鸿蒙破壳' : '鸿蒙灵卵'}
             </span>
           </div>
@@ -165,19 +196,23 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
             className="gf-badge"
             data-testid="hatch-ceremony-banner"
             style={{
-              background: 'linear-gradient(90deg, rgba(201,64,56,0.35), rgba(242,169,59,0.35))',
+              position: 'relative',
+              zIndex: 1,
+              background: 'linear-gradient(90deg, rgba(201,64,56,0.42), rgba(242,169,59,0.42))',
               border: '1px solid var(--ink-gold-bright)',
               color: 'var(--ink-gold-bright)',
               padding: '4px 12px',
               fontSize: 12,
             }}
           >
-            ✦ 鸿蒙破壳 · 太古灵气激荡中 ✦
+            <SparkSealIcon size={12} />
+            鸿蒙破壳 · 太古灵气激荡中
+            <SparkSealIcon size={12} />
           </div>
         )}
 
         {/* Pity Bar */}
-        <div style={{ width: '100%' }}>
+        <div style={{ width: '100%', position: 'relative', zIndex: 1 }}>
           <div
             style={{
               display: 'flex',
@@ -186,11 +221,15 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
               marginBottom: 4,
             }}
           >
-            <span style={{ color: 'var(--ink-gold)' }}>
-              <ShieldCheck
-                size={12}
-                style={{ verticalAlign: '-2px', marginRight: 3 }}
-              />
+            <span
+              style={{
+                color: 'var(--ink-gold)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+              }}
+            >
+              <ShieldAuraIcon size={13} />
               神兽天命保底
             </span>
             <span style={{ fontWeight: 700, color: 'var(--ink-gold-bright)' }}>
@@ -206,7 +245,7 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
         </div>
 
         {/* Summon Buttons */}
-        <div className="summon-actions-row">
+        <div className="summon-actions-row" style={{ position: 'relative', zIndex: 1 }}>
           <button
             type="button"
             className="gf-btn gf-btn-lg gf-btn-ghost"
@@ -214,7 +253,7 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
             disabled={isRitualShaking}
             onClick={() => handleSummon(1)}
           >
-            <Sparkles size={15} color="var(--ink-gold)" />
+            <BeastEggIcon size={16} />
             单抽孵化 (1蛋)
           </button>
 
@@ -225,12 +264,12 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
             disabled={isRitualShaking}
             onClick={() => handleSummon(10)}
           >
-            <Sparkles size={15} />
+            <SparkSealIcon size={16} />
             十连天命 (10蛋)
           </button>
         </div>
 
-        <div className="gf-muted" style={{ textAlign: 'center' }}>
+        <div className="gf-muted" style={{ textAlign: 'center', position: 'relative', zIndex: 1 }}>
           当前持有异兽蛋：<strong style={{ color: 'var(--ink-gold-bright)' }}>{state.eggs}</strong> 枚 · 累计孵化 {state.totalSummons} 次
         </div>
       </section>
@@ -251,6 +290,7 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
               RARITY_ORDER[b.tpl!.rarity] - RARITY_ORDER[a.tpl!.rarity]
           );
         const topPull = highRarityList[0];
+        const topAiUrl = topPull?.tpl ? getBeastArtUrl(topPull.tpl.id) : null;
 
         return (
         <section className="gf-panel" data-testid="summon-results">
@@ -276,28 +316,35 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
               data-testid="summon-ssr-highlight"
             >
               <img
-                src={renderBeastPortraitDataUrl(topPull.tpl, 0, 120)}
+                src={topAiUrl ?? renderBeastPortraitDataUrl(topPull.tpl, 0, 140)}
                 alt={topPull.tpl.name}
                 style={{
-                  width: 54,
-                  height: 54,
-                  borderRadius: 10,
-                  background: 'rgba(12,9,8,0.85)',
-                  border: '1px solid var(--ink-gold)',
-                  objectFit: 'contain',
+                  width: 64,
+                  height: 64,
+                  borderRadius: 11,
+                  background: 'rgba(12,9,8,0.88)',
+                  border: '1.5px solid var(--ink-gold-bright)',
+                  boxShadow: '0 0 16px rgba(255, 225, 156, 0.42)',
+                  objectFit: topAiUrl ? 'cover' : 'contain',
+                  objectPosition: 'center 22%',
                   flexShrink: 0,
                 }}
               />
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div
                   style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
                     fontSize: 11,
                     fontWeight: 800,
                     color: '#ffe19c',
                     letterSpacing: '0.06em',
                   }}
                 >
-                  ✦ 鸿蒙破壳 · 瑞兽降世 ✦
+                  <SparkSealIcon size={11} />
+                  鸿蒙破壳 · 瑞兽降世
+                  <SparkSealIcon size={11} />
                 </div>
                 <div
                   style={{
@@ -305,13 +352,19 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
                     fontSize: 15,
                     fontWeight: 700,
                     color: '#fff6e0',
-                    marginTop: 1,
+                    marginTop: 2,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    flexWrap: 'wrap',
                   }}
                 >
-                  [{topPull.tpl.rarity}] {topPull.tpl.name} · {topPull.tpl.title}
+                  <span>[{topPull.tpl.rarity}] {topPull.tpl.name}</span>
+                  <FactionCrestIcon faction={topPull.tpl.faction} size={13} />
+                  <RoleEmblemIcon role={topPull.tpl.role} size={13} />
                 </div>
-                <div className="gf-muted">
-                  本次共感召 {highRarityList.length} 只高阶圣兽降临！
+                <div className="gf-muted" style={{ color: 'var(--text-secondary)' }}>
+                  {topPull.tpl.title} · 本次感召 {highRarityList.length} 只高阶圣兽！
                 </div>
               </div>
             </div>
@@ -321,7 +374,8 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
             {reveal.beasts.map((beast, idx) => {
               const tpl = BEAST_MAP[beast.templateId];
               if (!tpl) return null;
-              const portrait = renderBeastPortraitDataUrl(tpl, 0, 120);
+              const aiUrl = getBeastArtUrl(tpl.id);
+              const portrait = aiUrl ?? renderBeastPortraitDataUrl(tpl, 0, 120);
               const isNew = reveal.newTemplateIds.includes(beast.templateId);
               const rarityStyle = RARITY_COLORS[tpl.rarity];
 
@@ -339,7 +393,8 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
                       height: 48,
                       borderRadius: 8,
                       background: 'rgba(10,8,7,0.9)',
-                      objectFit: 'contain',
+                      objectFit: aiUrl ? 'cover' : 'contain',
+                      objectPosition: 'center 22%',
                       flexShrink: 0,
                     }}
                   />
@@ -387,8 +442,14 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
                     >
                       {tpl.name}
                     </div>
-                    <div className="gf-muted">
-                      {FACTION_LABELS[tpl.faction]} · {tpl.title}
+                    <div
+                      className="gf-muted"
+                      style={{ display: 'flex', alignItems: 'center', gap: 3 }}
+                    >
+                      <FactionCrestIcon faction={tpl.faction} size={10} />
+                      <span>
+                        {FACTION_LABELS[tpl.faction]} · {tpl.title}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -409,7 +470,7 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
           <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
             <div className="gf-panel-header" style={{ marginBottom: 0 }}>
               <h3 className="gf-section-title" style={{ fontSize: 16 }}>
-                <Gem size={15} color="#5ec2a4" />
+                <ImmortalJadeIcon size={16} />
                 仙玉聚灵购蛋
               </h3>
               <button
@@ -418,7 +479,7 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
                 onClick={() => setBuyModalOpen(false)}
                 aria-label="关闭购蛋弹窗"
               >
-                <X size={14} />
+                <CloseSealIcon size={14} />
               </button>
             </div>
 
@@ -433,6 +494,7 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
                 data-testid="btn-buy-egg-1"
                 onClick={() => handleBuyEggs(1)}
               >
+                <BeastEggIcon size={16} />
                 购买 1 枚异兽蛋（消耗 100 仙玉）
               </button>
 
@@ -442,6 +504,7 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
                 data-testid="btn-buy-egg-10"
                 onClick={() => handleBuyEggs(10)}
               >
+                <BeastEggIcon size={16} />
                 购买 10 枚异兽蛋（九折 900 仙玉）
               </button>
             </div>

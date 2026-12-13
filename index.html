@@ -6,11 +6,11 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0d0b0a" />
+    <meta name="theme-color" content="#0b0908" />
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23871f19' stroke='%23e6c278' stroke-width='4'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-size='36' font-family='serif' font-weight='bold' fill='%23ffe19c'%3E%E5%B1%B1%3C/text%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23c94038'/%3E%3Cstop offset='100%25' stop-color='%23781712'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='12' fill='url(%23g)' stroke='%23ffe19c' stroke-width='3.5'/%3E%3Crect x='6' y='6' width='52' height='52' rx='8' fill='none' stroke='%23e6c278' stroke-opacity='0.5' stroke-width='1.5'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-size='34' font-family='serif' font-weight='bold' fill='%23ffe19c'%3E%E5%B1%B1%3C/text%3E%3C/svg%3E"
     />
     <title>山海经</title>
     <style>
@@ -21,11 +21,16 @@
       html, body {
         margin: 0;
         padding: 0;
-        background-color: #090807;
-        color: #f4ebd9;
+        background-color: #070605;
+        color: #f6eedc;
         font-family: var(--font-guofeng-sans);
         -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
         overflow-x: hidden;
+      }
+      ::selection {
+        background: rgba(230, 194, 120, 0.28);
+        color: #fff6e0;
       }
     </style>
   </head>

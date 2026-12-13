@@ -1,15 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import {
-  Award,
-  BookOpen,
-  CheckCircle2,
-  Gift,
-  ScrollText,
-  X,
-} from 'lucide-react';
+import { getBeastArtUrl } from '../assets/artManifest';
 import { guofengAudio } from '../audio';
 import { renderBeastPortraitDataUrl } from '../canvas';
-import { BEASTS, BEAST_MAP, COMBO_ULTS, QUESTS } from '../data';
+import { BEASTS, BEAST_MAP, COMBO_ULTS, QUESTS, ROLE_META } from '../data';
 import { useGameStore } from '../state/gameStore';
 import type {
   BeastTemplate,
@@ -24,6 +17,17 @@ import {
   RARITY_COLORS,
 } from './BeastCard';
 import type { ScreenProps } from './HomeHub';
+import {
+  CheckInIcon,
+  CheckSealIcon,
+  CloseSealIcon,
+  FactionCrestIcon,
+  NavCodexIcon,
+  PowerEmblemIcon,
+  QuestScrollIcon,
+  RoleEmblemIcon,
+  TrophyCupIcon,
+} from './icons';
 
 type CodexSubTab = 'codex' | 'quests';
 
@@ -184,7 +188,7 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                         flexShrink: 0,
                       }}
                     >
-                      <CheckCircle2 size={11} />
+                      <CheckSealIcon size={11} />
                       已领
                     </span>
                   ) : (
@@ -197,7 +201,7 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                       data-testid={`btn-claim-quest-${q.id}`}
                       onClick={() => handleClaimQuest(q.id, q.title)}
                     >
-                      <Gift size={12} />
+                      <CheckInIcon size={12} />
                       {isDone ? '领取' : '未完成'}
                     </button>
                   )}
@@ -240,25 +244,27 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
           type="button"
           className={`gf-subtab-btn ${subTab === 'codex' ? 'active' : ''}`}
           data-testid="subtab-codex"
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
           onClick={() => {
             guofengAudio.playClick();
             setSubTab('codex');
           }}
         >
-          <BookOpen size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />
-          山海经图鉴卷轴
+          <NavCodexIcon size={14} active={subTab === 'codex'} />
+          <span>山海经图鉴卷轴</span>
         </button>
         <button
           type="button"
           className={`gf-subtab-btn ${subTab === 'quests' ? 'active' : ''}`}
           data-testid="subtab-quests"
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
           onClick={() => {
             guofengAudio.playClick();
             setSubTab('quests');
           }}
         >
-          <Award size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />
-          仙缘任务与成就
+          <TrophyCupIcon size={14} active={subTab === 'quests'} />
+          <span>仙缘任务与成就</span>
         </button>
       </div>
 
@@ -330,11 +336,13 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                   key={f}
                   type="button"
                   className={`gf-pill ${factionFilter === f ? 'active' : ''}`}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
                   onClick={() => {
                     guofengAudio.playClick();
                     setFactionFilter(f);
                   }}
                 >
+                  {f !== 'ALL' && <FactionCrestIcon faction={f} size={12} />}
                   {f === 'ALL' ? '全图鉴' : FACTION_LABELS[f]}
                 </button>
               ))}
@@ -344,7 +352,8 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
           <section className="beast-grid-3" data-testid="codex-grid">
             {filteredBeasts.map((tpl) => {
               const unlocked = unlockedSet.has(tpl.id);
-              const portrait = renderBeastPortraitDataUrl(tpl, 0, 140);
+              const aiArt = getBeastArtUrl(tpl.id);
+              const portrait = aiArt ?? renderBeastPortraitDataUrl(tpl, 0, 140);
               const rarityStyle = RARITY_COLORS[tpl.rarity];
 
               return (
@@ -352,7 +361,7 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                   key={tpl.id}
                   type="button"
                   className={`beast-card rarity-${tpl.rarity}`}
-                  style={{ opacity: unlocked ? 1 : 0.62 }}
+                  style={{ opacity: unlocked ? 1 : 0.65 }}
                   data-testid={`codex-card-${tpl.id}`}
                   onClick={() => {
                     guofengAudio.playClick();
@@ -366,6 +375,7 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                       alt={tpl.name}
                       className="beast-card-img"
                       style={{
+                        objectFit: aiArt ? 'cover' : 'contain',
                         filter: unlocked
                           ? 'none'
                           : 'grayscale(0.85) brightness(0.65)',
@@ -377,7 +387,11 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                     >
                       {tpl.rarity}
                     </span>
-                    <span className="beast-card-faction-badge">
+                    <span
+                      className="beast-card-faction-badge"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}
+                    >
+                      <FactionCrestIcon faction={tpl.faction} size={10} />
                       {FACTION_LABELS[tpl.faction]}
                     </span>
                     {!unlocked && (
@@ -440,7 +454,7 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                   onNotify?.(res.rewardText);
                 }}
               >
-                <Gift size={13} />
+                <CheckInIcon size={13} />
                 一键领取全部 ({claimableQuestCount})
               </button>
             </section>
@@ -460,7 +474,7 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
           <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
             <div className="gf-panel-header" style={{ marginBottom: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <ScrollText size={16} color="var(--ink-gold)" />
+                <QuestScrollIcon size={16} />
                 <h3
                   className="guofeng-title"
                   style={{ fontSize: 17, color: 'var(--ink-gold-bright)' }}
@@ -474,7 +488,7 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                 onClick={() => setInspectBeast(null)}
                 aria-label="关闭图鉴详情"
               >
-                <X size={14} />
+                <CloseSealIcon size={14} />
               </button>
             </div>
 
@@ -495,7 +509,18 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                   color: 'var(--ink-gold-bright)',
                 }}
               >
+                <FactionCrestIcon faction={inspectBeast.faction} size={11} />
                 {FACTION_LABELS[inspectBeast.faction]}
+              </span>
+              <span
+                className="gf-badge"
+                style={{
+                  background: 'rgba(230,194,120,0.12)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <RoleEmblemIcon role={inspectBeast.role} size={11} />
+                {ROLE_META[inspectBeast.role]?.name ?? inspectBeast.role}
               </span>
               <span
                 className="gf-badge"
@@ -536,7 +561,8 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                           color: 'var(--ink-gold-bright)',
                         }}
                       >
-                        ⚡ 合击伙伴：{partners.join(' / ')}（{combo.name}）
+                        <PowerEmblemIcon size={11} />
+                        合击伙伴：{partners.join(' / ')}（{combo.name}）
                       </span>
                     );
                   })}
@@ -549,11 +575,18 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
               const activeEvo =
                 inspectBeast.evolutions.find((e) => e.stage === previewStage) ??
                 inspectBeast.evolutions[0];
-              const showcaseUrl = renderBeastPortraitDataUrl(
-                inspectBeast,
-                previewStage,
-                160
-              );
+              const aiArt = getBeastArtUrl(inspectBeast.id);
+              const showcaseUrl =
+                aiArt ??
+                renderBeastPortraitDataUrl(inspectBeast, previewStage, 160);
+              const stageBorder =
+                previewStage >= 3
+                  ? '#ffcf6e'
+                  : previewStage === 2
+                    ? 'rgba(242,169,59,0.75)'
+                    : previewStage === 1
+                      ? 'rgba(108,227,196,0.65)'
+                      : 'rgba(230,194,120,0.3)';
               return (
                 <div className="codex-evo-showcase" data-testid="codex-evo-showcase">
                   <div
@@ -579,19 +612,41 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                     ))}
                   </div>
 
-                  <img
-                    src={showcaseUrl}
-                    alt={activeEvo?.name ?? inspectBeast.name}
+                  <div
                     style={{
-                      width: 118,
-                      height: 118,
-                      objectFit: 'contain',
-                      filter:
-                        previewStage === 3
-                          ? 'drop-shadow(0 0 12px rgba(242,169,59,0.55))'
+                      width: 126,
+                      height: 126,
+                      borderRadius: 14,
+                      border: `1.5px solid ${stageBorder}`,
+                      background:
+                        'radial-gradient(circle at 50% 50%, rgba(242,169,59,0.2), rgba(11,9,8,0.95))',
+                      boxShadow:
+                        previewStage >= 2
+                          ? `0 0 ${12 + previewStage * 6}px rgba(242,169,59,0.42)`
                           : undefined,
+                      overflow: 'hidden',
+                      display: 'grid',
+                      placeItems: 'center',
                     }}
-                  />
+                  >
+                    <img
+                      src={showcaseUrl}
+                      alt={activeEvo?.name ?? inspectBeast.name}
+                      style={{
+                        width: aiArt ? '100%' : 114,
+                        height: aiArt ? '100%' : 114,
+                        objectFit: aiArt ? 'cover' : 'contain',
+                        transform: aiArt
+                          ? `scale(${0.95 + previewStage * 0.03})`
+                          : undefined,
+                        transition: 'transform 0.22s ease, filter 0.22s ease',
+                        filter:
+                          previewStage === 3
+                            ? 'drop-shadow(0 0 12px rgba(242,169,59,0.55))'
+                            : undefined,
+                      }}
+                    />
+                  </div>
                   <div>
                     <div
                       style={{
@@ -618,13 +673,25 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                   fontWeight: 700,
                   color: 'var(--ink-gold)',
                   marginBottom: 4,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
                 }}
               >
-                《山海经》古籍原文
+                <QuestScrollIcon size={12} />
+                <span>《山海经》古籍原文</span>
               </div>
               <blockquote
                 className="codex-scroll-quote"
-                style={{ margin: 0 }}
+                style={{
+                  margin: 0,
+                  padding: '8px 10px',
+                  borderLeft: '2.5px solid var(--ink-gold)',
+                  borderRadius: '0 8px 8px 0',
+                  background: 'rgba(18, 13, 10, 0.85)',
+                  fontFamily: 'var(--font-serif)',
+                  letterSpacing: '0.03em',
+                }}
               >
                 {inspectBeast.loreOriginal}
               </blockquote>

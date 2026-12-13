@@ -1,6 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FastForward, Pause, Play, Shield, Sparkles, Swords, Trophy } from 'lucide-react';
+import { getBeastArtUrl, getSceneArtUrl } from '../assets/artManifest';
 import { guofengAudio } from '../audio';
+import {
+  ArenaIcon,
+  BattlePauseIcon,
+  BattlePlayIcon,
+  BattleSkipIcon,
+  BattleSpeedIcon,
+  CrownSealIcon,
+  ShieldAuraIcon,
+  SparkSealIcon,
+  TrophyCupIcon,
+} from '../components/icons';
 import type {
   BattleBuff,
   BattleEvent,
@@ -8,9 +19,35 @@ import type {
   BattleUnitState,
   SkillEffectType,
   StageBackdrop,
+  VfxStyle,
 } from '../types/game';
 import { drawBeast } from './beastRenderer';
 import { VfxSystem } from './vfxSystem';
+
+// Module-level async image preload cache (safe in Node / headless environments)
+const IMAGE_CACHE = new Map<string, HTMLImageElement>();
+
+function isImageReady(img: HTMLImageElement | null | undefined): img is HTMLImageElement {
+  return Boolean(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0);
+}
+
+function getCachedImage(url: string | null | undefined): HTMLImageElement | null {
+  if (!url || typeof Image === 'undefined') {
+    return null;
+  }
+  let img = IMAGE_CACHE.get(url);
+  if (!img) {
+    img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    IMAGE_CACHE.set(url, img);
+  }
+  return isImageReady(img) ? img : null;
+}
+
+function preloadImage(url: string | null | undefined): void {
+  void getCachedImage(url);
+}
 
 export interface BattleCanvasProps {
   snapshot: BattleSnapshot;
@@ -32,6 +69,7 @@ interface RenderUnit extends BattleUnitState {
   targetOffsetY: number;
   animState: 'idle' | 'attack' | 'hit' | 'ult' | 'ko';
   animTimer: number;
+  hitFlashTimer: number;
 }
 
 interface BackdropPalette {
@@ -167,66 +205,92 @@ function drawBackdrop(
 ): void {
   const p = BACKDROP_PALETTES[backdrop] ?? BACKDROP_PALETTES.nanshan;
   const horizonY = h * 0.44;
+  const sceneImg = getCachedImage(getSceneArtUrl(backdrop));
 
-  // Sky gradient
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY + 40);
-  skyGrad.addColorStop(0, p.skyTop);
-  skyGrad.addColorStop(0.6, p.skyMid);
-  skyGrad.addColorStop(1, p.skyBottom);
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, w, horizonY + 40);
+  if (sceneImg) {
+    // High-res AI Guofeng scene scroll with cover scaling + dark ink-wash vignette for readability
+    const scale = Math.max(w / sceneImg.naturalWidth, h / sceneImg.naturalHeight);
+    const drawW = sceneImg.naturalWidth * scale;
+    const drawH = sceneImg.naturalHeight * scale;
+    const dx = (w - drawW) * 0.5;
+    const dy = (h - drawH) * 0.36;
+    ctx.drawImage(sceneImg, dx, dy, drawW, drawH);
 
-  // Celestial moon / sun / eclipse
-  const cx = w * 0.52;
-  const cy = h * 0.17;
-  const cr = Math.min(w, h) * 0.085;
-  const celGlow = ctx.createRadialGradient(cx, cy, cr * 0.2, cx, cy, cr * 2.8);
-  celGlow.addColorStop(0, p.celestialGlow);
-  celGlow.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = celGlow;
-  ctx.beginPath();
-  ctx.arc(cx, cy, cr * 2.8, 0, Math.PI * 2);
-  ctx.fill();
+    const veilGrad = ctx.createLinearGradient(0, 0, 0, h);
+    veilGrad.addColorStop(0, 'rgba(8, 6, 5, 0.38)');
+    veilGrad.addColorStop(0.42, 'rgba(10, 8, 6, 0.24)');
+    veilGrad.addColorStop(0.75, 'rgba(10, 8, 6, 0.52)');
+    veilGrad.addColorStop(1, 'rgba(7, 5, 4, 0.78)');
+    ctx.fillStyle = veilGrad;
+    ctx.fillRect(0, 0, w, h);
+  } else {
+    // Procedural fallback sky & ink-wash mountains while artwork loads
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY + 40);
+    skyGrad.addColorStop(0, p.skyTop);
+    skyGrad.addColorStop(0.6, p.skyMid);
+    skyGrad.addColorStop(1, p.skyBottom);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, w, horizonY + 40);
 
-  ctx.fillStyle = p.celestialColor;
-  ctx.beginPath();
-  ctx.arc(cx, cy, cr, 0, Math.PI * 2);
-  ctx.fill();
-
-  if (p.isEclipse) {
-    ctx.fillStyle = p.skyTop;
+    // Celestial moon / sun / eclipse
+    const cx = w * 0.52;
+    const cy = h * 0.17;
+    const cr = Math.min(w, h) * 0.085;
+    const celGlow = ctx.createRadialGradient(cx, cy, cr * 0.2, cx, cy, cr * 2.8);
+    celGlow.addColorStop(0, p.celestialGlow);
+    celGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = celGlow;
     ctx.beginPath();
-    ctx.arc(cx + cr * 0.12, cy - cr * 0.06, cr * 0.84, 0, Math.PI * 2);
+    ctx.arc(cx, cy, cr * 2.8, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.fillStyle = p.celestialColor;
+    ctx.beginPath();
+    ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (p.isEclipse) {
+      ctx.fillStyle = p.skyTop;
+      ctx.beginPath();
+      ctx.arc(cx + cr * 0.12, cy - cr * 0.06, cr * 0.84, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Three layered ink-wash mountain ranges
+    const drawMountainLayer = (
+      baseY: number,
+      amp: number,
+      freq: number,
+      phase: number,
+      color: string,
+    ) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, horizonY + 40);
+      for (let x = 0; x <= w; x += 12) {
+        const n =
+          Math.sin(x * freq + phase) * amp +
+          Math.cos(x * freq * 2.1 - phase) * (amp * 0.42);
+        ctx.lineTo(x, baseY - Math.abs(n));
+      }
+      ctx.lineTo(w, horizonY + 40);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    drawMountainLayer(horizonY * 0.96, 48, 0.012, 0.4, p.mountainFar);
+    drawMountainLayer(horizonY * 1.0, 38, 0.017, 1.8, p.mountainMid);
+    drawMountainLayer(horizonY * 1.04, 24, 0.023, 3.1, p.mountainNear);
+
+    // Arena floor
+    const floorGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+    floorGrad.addColorStop(0, p.floorTop);
+    floorGrad.addColorStop(1, p.floorBottom);
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, horizonY, w, h - horizonY);
   }
 
-  // Three layered ink-wash mountain ranges
-  const drawMountainLayer = (
-    baseY: number,
-    amp: number,
-    freq: number,
-    phase: number,
-    color: string,
-  ) => {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(0, horizonY + 40);
-    for (let x = 0; x <= w; x += 12) {
-      const n =
-        Math.sin(x * freq + phase) * amp +
-        Math.cos(x * freq * 2.1 - phase) * (amp * 0.42);
-      ctx.lineTo(x, baseY - Math.abs(n));
-    }
-    ctx.lineTo(w, horizonY + 40);
-    ctx.closePath();
-    ctx.fill();
-  };
-
-  drawMountainLayer(horizonY * 0.96, 48, 0.012, 0.4, p.mountainFar);
-  drawMountainLayer(horizonY * 1.0, 38, 0.017, 1.8, p.mountainMid);
-  drawMountainLayer(horizonY * 1.04, 24, 0.023, 3.1, p.mountainNear);
-
-  // Drifting Guofeng clouds & mist layers
+  // Drifting semi-transparent ink-wash clouds & spirit mist
   for (let i = 0; i < 6; i++) {
     const cloudX = ((time * (9 + i * 3.5) + i * 115) % (w + 180)) - 90;
     const cloudY = h * (0.12 + (i % 4) * 0.085);
@@ -237,21 +301,14 @@ function drawBackdrop(
     ctx.fill();
   }
 
-  // Arena floor
-  const floorGrad = ctx.createLinearGradient(0, horizonY, 0, h);
-  floorGrad.addColorStop(0, p.floorTop);
-  floorGrad.addColorStop(1, p.floorBottom);
-  ctx.fillStyle = floorGrad;
-  ctx.fillRect(0, horizonY, w, h - horizonY);
-
-  // Subtle rotating golden Bagua formation ring on battleground floor
+  // Perspective golden Bagua formation ring on battleground floor
   ctx.save();
   ctx.translate(w * 0.5, h * 0.61);
   ctx.scale(1, 0.42);
   ctx.rotate(time * 0.14);
   const ringOuter = w * 0.36;
 
-  ctx.strokeStyle = 'rgba(230, 194, 120, 0.24)';
+  ctx.strokeStyle = 'rgba(230, 194, 120, 0.28)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   for (let i = 0; i < 8; i++) {
@@ -264,7 +321,7 @@ function drawBackdrop(
   ctx.closePath();
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(230, 194, 120, 0.18)';
+  ctx.strokeStyle = 'rgba(230, 194, 120, 0.22)';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.arc(0, 0, w * 0.29, 0, Math.PI * 2);
@@ -277,7 +334,7 @@ function drawBackdrop(
   for (let i = 0; i < 8; i++) {
     ctx.save();
     ctx.rotate((i * Math.PI) / 4);
-    ctx.strokeStyle = 'rgba(255, 225, 156, 0.25)';
+    ctx.strokeStyle = 'rgba(255, 225, 156, 0.28)';
     ctx.lineWidth = 2;
     for (let bar = 0; bar < 3; bar++) {
       const by = -ringOuter * 0.92 + bar * 7;
@@ -290,6 +347,23 @@ function drawBackdrop(
   }
   ctx.restore();
 
+  // Subtle ally vs enemy perspective ground halos
+  const drawSideGroundGlow = (cx: number, color: string) => {
+    ctx.save();
+    ctx.translate(cx, h * 0.61);
+    ctx.scale(1, 0.44);
+    const g = ctx.createRadialGradient(0, 0, 8, 0, 0, w * 0.24);
+    g.addColorStop(0, color);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, w * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+  drawSideGroundGlow(w * 0.23, 'rgba(63, 184, 154, 0.12)');
+  drawSideGroundGlow(w * 0.77, 'rgba(214, 69, 61, 0.12)');
+
   // Low horizon drifting spirit mist
   for (let m = 0; m < 3; m++) {
     const mx = ((time * (14 + m * 5) + m * 160) % (w + 220)) - 110;
@@ -301,37 +375,45 @@ function drawBackdrop(
   }
 
   // Atmospheric ambient particles tailored to each StageBackdrop
-  for (let i = 0; i < 18; i++) {
-    const alpha = 0.22 + Math.sin(time * 2.5 + i * 1.1) * 0.16;
+  for (let i = 0; i < 20; i++) {
+    const alpha = 0.24 + Math.sin(time * 2.5 + i * 1.1) * 0.16;
     ctx.globalAlpha = Math.max(0.06, alpha);
 
-    if (backdrop === 'dahuang' || backdrop === 'xishan') {
-      // Rising golden-crimson embers
+    if (backdrop === 'dahuang') {
+      // Dahuang rising golden-crimson embers (大荒火星)
       const mx = ((i * 67 + Math.sin(time * 1.8 + i) * 18 + time * 8) % (w + 20)) - 10;
-      const my = h * 0.92 - ((i * 53 + time * (24 + (i % 4) * 7)) % (h * 0.82));
-      ctx.fillStyle = i % 2 === 0 ? '#ffcf56' : '#ff6c3e';
+      const my = h * 0.92 - ((i * 53 + time * (26 + (i % 4) * 7)) % (h * 0.84));
+      ctx.fillStyle = i % 2 === 0 ? '#ffcf56' : '#ff5e36';
       ctx.beginPath();
-      ctx.arc(mx, my, 1.4 + (i % 3) * 0.7, 0, Math.PI * 2);
+      ctx.arc(mx, my, 1.5 + (i % 3) * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (backdrop === 'xishan') {
+      // Xishan windblown desert sand & sunset embers (西山落沙)
+      const mx = ((i * 71 + time * (28 + (i % 4) * 8)) % (w + 24)) - 12;
+      const my = (i * 47 + time * (14 + (i % 3) * 5) + Math.sin(time * 2 + i) * 10) % (h * 0.88);
+      ctx.fillStyle = i % 3 === 0 ? '#ff9c54' : '#f2c98a';
+      ctx.beginPath();
+      ctx.ellipse(mx, my, 2.4, 1.1, 0.25, 0, Math.PI * 2);
       ctx.fill();
     } else if (backdrop === 'kunlun') {
-      // Jade mist & descending snow/celestial motes
+      // Kunlun golden dust & celestial frost motes (昆仑金尘)
       const mx = ((i * 71 + Math.sin(time * 1.2 + i) * 20) % (w + 20)) - 10;
       const my = (i * 49 + time * (16 + (i % 3) * 6)) % h;
-      ctx.fillStyle = i % 3 === 0 ? '#7ae8c8' : '#e4f6ff';
+      ctx.fillStyle = i % 3 === 0 ? '#ffe19c' : '#e4f6ff';
       ctx.beginPath();
       ctx.arc(mx, my, 1.5 + (i % 3) * 0.8, 0, Math.PI * 2);
       ctx.fill();
     } else if (backdrop === 'guixu') {
-      // Rising abyssal tide sparkles & bubbles
+      // Guixu rising abyssal star-foam bubbles (归墟星沫)
       const mx = ((i * 63 + Math.cos(time * 1.5 + i) * 14) % (w + 20)) - 10;
-      const my = h * 0.94 - ((i * 57 + time * (18 + (i % 3) * 5)) % (h * 0.76));
-      ctx.strokeStyle = '#7ceeff';
-      ctx.lineWidth = 1;
+      const my = h * 0.94 - ((i * 57 + time * (18 + (i % 3) * 5)) % (h * 0.78));
+      ctx.strokeStyle = i % 3 === 0 ? '#d8b4ff' : '#7ceeff';
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.arc(mx, my, 2 + (i % 3) * 0.8, 0, Math.PI * 2);
       ctx.stroke();
     } else {
-      // Nanshan cherry/ink motes drifting across valleys
+      // Nanshan cyan mist & drifting petals (南山青岚)
       const mx = ((i * 73 + time * (14 + (i % 4) * 5)) % (w + 20)) - 10;
       const my = (i * 59 + time * (10 + (i % 3) * 4)) % (h * 0.85);
       ctx.fillStyle = i % 3 === 0 ? '#ffb7c5' : p.moteColor;
@@ -455,8 +537,8 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
   finishedRef.current = finished;
   const completedSentRef = useRef(false);
   const ultFlashRef = useRef(0);
-  const hitstopRef = useRef(0);
   const zoomPulseRef = useRef(0);
+  const lastActionStyleRef = useRef<VfxStyle>('gold');
 
   const unitsRef = useRef<Map<string, RenderUnit>>(new Map());
   const eventIndexRef = useRef(0);
@@ -519,10 +601,12 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
   }, [snapshot]);
 
   const initUnits = useCallback(() => {
+    preloadImage(getSceneArtUrl(snapshot.backdrop));
     const map = new Map<string, RenderUnit>();
     const { width, height } = canvasSizeRef.current;
     const allUnits = [...snapshot.initialAllies, ...snapshot.initialEnemies];
     for (const u of allUnits) {
+      preloadImage(getBeastArtUrl(u.templateId));
       const coords = getSlotCoords(u.side, u.slotIndex, width, height);
       map.set(u.uid, {
         ...u,
@@ -535,6 +619,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
         targetOffsetY: 0,
         animState: u.alive ? 'idle' : 'ko',
         animTimer: 0,
+        hitFlashTimer: 0,
       });
     }
     unitsRef.current = map;
@@ -575,21 +660,47 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
               const firstTarget = ev.targetUids.length > 0 ? units.get(ev.targetUids[0]) : undefined;
               const dir = actor.side === 'ally' ? 1 : -1;
               actor.targetOffsetX = firstTarget
-                ? (firstTarget.baseX - actor.baseX) * 0.32
-                : dir * 32;
+                ? (firstTarget.baseX - actor.baseX) * 0.34
+                : dir * 36;
               actor.targetOffsetY = firstTarget
-                ? (firstTarget.baseY - actor.baseY) * 0.26
+                ? (firstTarget.baseY - actor.baseY) * 0.28
                 : 0;
               actor.animState = ev.isUltimate ? 'ult' : 'attack';
               actor.animTimer = ev.isUltimate ? 0.55 : 0.35;
+              lastActionStyleRef.current = ev.vfxStyle;
 
               if (ev.isUltimate) {
                 ultFlashRef.current = 0.28;
-                vfx.triggerUltBanner(actor.name, ev.skillName, ev.vfxStyle, actor.visual);
+                vfx.triggerHitStop(55);
+                vfx.triggerUltBanner(actor.name, ev.skillName, ev.vfxStyle, actor.visual, {
+                  isCombo: false,
+                  portraitImg: getCachedImage(getBeastArtUrl(actor.templateId)),
+                });
               }
+
+              const isMeleeAttack =
+                actor.role === 'tank' ||
+                actor.role === 'warrior' ||
+                actor.role === 'assassin' ||
+                ev.vfxStyle === 'wind' ||
+                ev.vfxStyle === 'ink';
+
               for (const tUid of ev.targetUids) {
                 const tgt = units.get(tUid);
                 if (tgt) {
+                  if (isMeleeAttack) {
+                    const slashAngle = Math.atan2(tgt.baseY - actor.baseY, tgt.baseX - actor.baseX);
+                    vfx.spawnSlashArc(tgt.baseX, tgt.baseY, slashAngle, ev.vfxStyle, ev.isUltimate);
+                  } else {
+                    vfx.spawnProjectile(
+                      actor.baseX,
+                      actor.baseY - 12,
+                      tgt.baseX,
+                      tgt.baseY - 6,
+                      ev.vfxStyle,
+                      ev.isUltimate,
+                    );
+                  }
                   vfx.spawnSkillVfx(
                     ev.vfxStyle,
                     actor.baseX,
@@ -623,7 +734,9 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
             if (!fastForward) {
               target.animState = 'hit';
               target.animTimer = 0.26;
-              target.offsetX += target.side === 'ally' ? -8 : 8;
+              target.hitFlashTimer = ev.isCrit ? 0.16 : 0.11;
+              target.offsetX += target.side === 'ally' ? -10 : 10;
+              vfx.spawnHitFlash(target.baseX, target.baseY - 6, lastActionStyleRef.current, ev.isCrit);
               const prefix = ev.isCrit ? '暴击 ' : ev.isAdvantage ? '克制 ' : '';
               const kind = ev.isCrit ? 'crit' : ev.isAdvantage ? 'advantage' : 'damage';
               vfx.spawnFloatingText(
@@ -632,7 +745,10 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                 `${prefix}-${ev.amount.toLocaleString('zh-CN')}`,
                 kind,
               );
-              if (ev.isCrit) vfx.triggerShake(5, 180);
+              if (ev.isCrit) {
+                vfx.triggerShake(6.5, 200);
+                vfx.triggerHitStop(45);
+              }
               try {
                 guofengAudio.playHit(ev.isCrit);
               } catch {
@@ -739,14 +855,42 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                 caster.targetOffsetY = (cy - caster.baseY) * 0.22;
               }
             }
+            const firstCaster = ev.casterUids[0] ? units.get(ev.casterUids[0]) : undefined;
+            const secondCaster = ev.casterUids[1] ? units.get(ev.casterUids[1]) : undefined;
+            const portraitImg = firstCaster
+              ? getCachedImage(getBeastArtUrl(firstCaster.templateId))
+              : null;
+            const partnerImg = secondCaster
+              ? getCachedImage(getBeastArtUrl(secondCaster.templateId))
+              : null;
+
             ultFlashRef.current = 0.42;
-            hitstopRef.current = 0.065;
             zoomPulseRef.current = 0.28;
-            vfx.triggerComboBanner(ev.comboName, ev.casterNames, ev.vfxStyle);
+            lastActionStyleRef.current = ev.vfxStyle;
+            vfx.triggerHitStop(70);
+            vfx.triggerUltBanner(
+              firstCaster?.name ?? ev.casterNames[0] ?? '神兽',
+              ev.comboName,
+              ev.vfxStyle,
+              firstCaster?.visual ?? {
+                primaryColor: '#e6c278',
+                secondaryColor: '#f2a93b',
+                accentColor: '#fff5cc',
+                auraColor: '#ffd466',
+                motif: 'dragon',
+              },
+              {
+                isCombo: true,
+                portraitImg,
+                partnerName: secondCaster?.name ?? ev.casterNames[1],
+                partnerImg,
+              },
+            );
             vfx.spawnComboShockwave(cx, cy, ev.vfxStyle);
             for (const tUid of ev.targetUids) {
               const tgt = units.get(tUid);
               if (tgt) {
+                vfx.spawnProjectile(cx, cy, tgt.baseX, tgt.baseY - 6, ev.vfxStyle, true);
                 vfx.spawnSkillVfx(ev.vfxStyle, cx, cy, tgt.baseX, tgt.baseY, true);
               }
             }
@@ -764,6 +908,8 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
         case 'battle_end': {
           setFinished(true);
           finishedRef.current = true;
+          const { width, height } = canvasSizeRef.current;
+          vfx.spawnCelebrationPetals(width, height, ev.winner === 'ally');
           setActionLog(ev.winner === 'ally' ? '大胜而归，凯旋山海！' : '惜败退场，重整旗鼓！');
           try {
             if (ev.winner === 'ally') guofengAudio.playVictory();
@@ -780,6 +926,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
 
   const handleSkip = useCallback(() => {
     if (finishedRef.current) return;
+    vfxRef.current.clear();
     while (eventIndexRef.current < snapshot.events.length) {
       const ev = snapshot.events[eventIndexRef.current++];
       processEvent(ev, true);
@@ -787,6 +934,8 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
     if (!finishedRef.current) {
       setFinished(true);
       finishedRef.current = true;
+      const { width, height } = canvasSizeRef.current;
+      vfxRef.current.spawnCelebrationPetals(width, height, snapshot.winner === 'ally');
       try {
         if (snapshot.winner === 'ally') guofengAudio.playVictory();
         else guofengAudio.playDefeat();
@@ -839,13 +988,10 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
       const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
 
-      let simDt = pausedRef.current ? 0 : rawDt * speedRef.current;
-      if (hitstopRef.current > 0) {
-        hitstopRef.current = Math.max(0, hitstopRef.current - rawDt);
-        simDt = 0;
-      }
-      const dt = simDt;
-      elapsedTime += pausedRef.current ? rawDt * 0.25 : rawDt;
+      const vfx = vfxRef.current;
+      const timeScale = pausedRef.current ? 0 : vfx.getTimeScale();
+      const dt = pausedRef.current ? 0 : rawDt * speedRef.current * timeScale;
+      elapsedTime += pausedRef.current ? rawDt * 0.25 : rawDt * (timeScale === 0 ? 0.15 : 1);
 
       // Advance battle events
       if (!pausedRef.current && !finishedRef.current) {
@@ -854,6 +1000,8 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
           if (eventIndexRef.current >= snapshot.events.length) {
             setFinished(true);
             finishedRef.current = true;
+            const { width, height } = canvasSizeRef.current;
+            vfx.spawnCelebrationPetals(width, height, snapshot.winner === 'ally');
             break;
           }
           const nextEv = snapshot.events[eventIndexRef.current++];
@@ -862,8 +1010,11 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
         }
       }
 
-      // Update unit lunge & state timers
+      // Update unit lunge, hit-flash & state timers
       for (const u of unitsRef.current.values()) {
+        if (u.hitFlashTimer > 0 && !pausedRef.current) {
+          u.hitFlashTimer = Math.max(0, u.hitFlashTimer - rawDt * speedRef.current);
+        }
         if (u.animTimer > 0 && !pausedRef.current) {
           u.animTimer -= dt;
           if (u.animTimer <= 0) {
@@ -872,12 +1023,14 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
             u.animState = u.alive ? 'idle' : 'ko';
           }
         }
-        const lerpRate = Math.min(1, rawDt * 12 * speedRef.current);
+        const lerpRate = Math.min(1, rawDt * 12 * speedRef.current * (timeScale === 0 ? 0.2 : 1));
         u.offsetX += (u.targetOffsetX - u.offsetX) * lerpRate;
         u.offsetY += (u.targetOffsetY - u.offsetY) * lerpRate;
       }
 
-      vfxRef.current.update(dt);
+      if (!pausedRef.current) {
+        vfx.update(dt);
+      }
 
       // Render frame
       const ctx = canvas.getContext('2d');
@@ -932,6 +1085,33 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
             ctx.restore();
           }
 
+          // Attack lunge motion afterimages
+          if (
+            u.alive &&
+            (u.animState === 'attack' || u.animState === 'ult') &&
+            (Math.abs(u.offsetX) > 4 || Math.abs(u.offsetY) > 4)
+          ) {
+            for (let g = 2; g >= 1; g--) {
+              const frac = g * 0.34;
+              ctx.save();
+              ctx.globalAlpha = g === 2 ? 0.18 : 0.32;
+              drawBeast(ctx, u.visual, {
+                x: u.baseX + u.offsetX * (1 - frac),
+                y: u.baseY + u.offsetY * (1 - frac),
+                size: unitSize,
+                time: elapsedTime,
+                evolution: u.evolution,
+                rarity: u.rarity,
+                facing: u.side === 'ally' ? 1 : -1,
+                state: u.animState,
+                hpRatio: u.hp / Math.max(1, u.maxHp),
+                templateId: u.templateId,
+                skin: u.skin,
+              });
+              ctx.restore();
+            }
+          }
+
           drawBeast(ctx, u.visual, {
             x: ux,
             y: uy,
@@ -945,6 +1125,22 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
             templateId: u.templateId,
             skin: u.skin,
           });
+
+          // Crisp impact hit-flash pulse overlay
+          if (u.hitFlashTimer > 0 && u.alive) {
+            const flashRatio = Math.min(1, u.hitFlashTimer / 0.14);
+            ctx.save();
+            ctx.globalAlpha = flashRatio * 0.68;
+            const hitGrad = ctx.createRadialGradient(ux, uy, 2, ux, uy, unitSize * 0.56);
+            hitGrad.addColorStop(0, '#ffffff');
+            hitGrad.addColorStop(0.45, 'rgba(255, 224, 156, 0.72)');
+            hitGrad.addColorStop(1, 'rgba(255, 112, 56, 0)');
+            ctx.fillStyle = hitGrad;
+            ctx.beginPath();
+            ctx.arc(ux, uy, unitSize * 0.56, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
           drawUnitHud(ctx, u, ux, uy, unitSize);
         }
 
@@ -1122,11 +1318,15 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
               border: '1px solid rgba(230, 194, 120, 0.45)',
               background: 'rgba(38, 29, 22, 0.92)',
               color: '#ffe19c',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '3px',
               fontSize: '12px',
               fontWeight: 700,
             }}
           >
-            {speed}x
+            <BattleSpeedIcon size={13} color="#ffe19c" />
+            <span>{speed}x</span>
           </button>
 
           <button
@@ -1146,7 +1346,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
               fontSize: '12px',
             }}
           >
-            {paused ? <Play size={13} /> : <Pause size={13} />}
+            {paused ? <BattlePlayIcon size={13} /> : <BattlePauseIcon size={13} />}
           </button>
 
           <button
@@ -1166,7 +1366,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
               fontWeight: 600,
             }}
           >
-            <FastForward size={13} />
+            <BattleSkipIcon size={13} color="#fff2e6" />
             <span>跳过</span>
           </button>
         </div>
@@ -1324,7 +1524,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                   marginBottom: '6px',
                 }}
               >
-                {isVictory ? <Trophy size={24} /> : <Swords size={24} />}
+                {isVictory ? <TrophyCupIcon size={24} /> : <ArenaIcon size={24} />}
               </div>
               <h2
                 style={{
@@ -1414,7 +1614,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                   gap: '5px',
                 }}
               >
-                <Sparkles size={12} color="#e6c278" />
+                <SparkSealIcon size={13} color="#e6c278" />
                 <span>本场MVP与输出统计</span>
               </div>
               {combatSummary.allyRows.slice(0, 5).map((row) => {
@@ -1448,9 +1648,13 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                               color: '#1b1208',
                               fontSize: '9px',
                               fontWeight: 800,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '2px',
                             }}
                           >
-                            MVP
+                            <CrownSealIcon size={10} color="#1b1208" />
+                            <span>MVP</span>
                           </span>
                         )}
                         <span>{row.name}</span>
@@ -1554,7 +1758,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
                 gap: '6px',
               }}
             >
-              <Shield size={15} />
+              <ShieldAuraIcon size={15} />
               <span>{isVictory ? '凯旋领赏' : '重整旗鼓'}</span>
             </button>
           </div>

@@ -1,9 +1,9 @@
 :root {
-  --bg-void: #080706;
+  --bg-void: #070605;
   --bg-obsidian: #110e0c;
-  --bg-panel: rgba(24, 19, 16, 0.92);
-  --bg-panel-soft: rgba(34, 27, 22, 0.86);
-  --bg-card: linear-gradient(160deg, rgba(36, 29, 24, 0.95), rgba(18, 14, 12, 0.98));
+  --bg-panel: rgba(23, 18, 15, 0.93);
+  --bg-panel-soft: rgba(34, 27, 22, 0.88);
+  --bg-card: linear-gradient(160deg, rgba(38, 30, 24, 0.96), rgba(16, 12, 10, 0.99));
 
   --ink-gold: #e6c278;
   --ink-gold-bright: #ffe19c;
@@ -14,13 +14,14 @@
   --ink-jade-bright: #6ce3c4;
   --ink-azure: #4a90d9;
   --ink-violet: #9e6ce6;
+  --ink-bronze: #b59e78;
 
   --text-primary: #f6eedc;
-  --text-secondary: #c9bba2;
-  --text-muted: #8a7c66;
+  --text-secondary: #cbbba0;
+  --text-muted: #8e7e67;
 
   --border-gold: rgba(230, 194, 120, 0.34);
-  --border-gold-strong: rgba(230, 194, 120, 0.68);
+  --border-gold-strong: rgba(230, 194, 120, 0.72);
   --border-subtle: rgba(255, 244, 220, 0.1);
 
   --rarity-r: #8fa4b8;
@@ -29,8 +30,9 @@
   --rarity-ur: #f2a93b;
   --rarity-sp: #f25244;
 
-  --shadow-gold: 0 0 18px rgba(230, 194, 120, 0.2);
-  --shadow-panel: 0 10px 28px rgba(0, 0, 0, 0.55);
+  --shadow-gold: 0 0 18px rgba(230, 194, 120, 0.24);
+  --shadow-crimson: 0 0 18px rgba(201, 64, 56, 0.32);
+  --shadow-panel: 0 10px 28px rgba(0, 0, 0, 0.58);
 
   --font-serif: var(--font-guofeng-serif, 'Noto Serif SC', 'Songti SC', Georgia, serif);
   --font-sans: var(--font-guofeng-sans, 'PingFang SC', 'Microsoft YaHei', sans-serif);
@@ -47,8 +49,9 @@ body {
   margin: 0;
   padding: 0;
   background:
-    radial-gradient(circle at 50% 0%, rgba(112, 74, 32, 0.22), transparent 55%),
-    radial-gradient(circle at 15% 85%, rgba(63, 184, 154, 0.08), transparent 45%),
+    radial-gradient(circle at 50% 0%, rgba(128, 86, 36, 0.24), transparent 55%),
+    radial-gradient(circle at 14% 86%, rgba(63, 184, 154, 0.08), transparent 46%),
+    radial-gradient(circle at 88% 72%, rgba(201, 64, 56, 0.08), transparent 44%),
     #070605;
   color: var(--text-primary);
   font-family: var(--font-sans);
@@ -71,7 +74,7 @@ button {
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: 0.52;
 }
 
 ::-webkit-scrollbar {
@@ -80,12 +83,50 @@ button:disabled {
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.2);
+  background: rgba(0, 0, 0, 0.22);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(230, 194, 120, 0.3);
+  background: rgba(230, 194, 120, 0.32);
   border-radius: 999px;
+}
+
+/* 法相皮肤滤镜（AI原画与立绘通用） */
+.skin-classic {
+  filter: contrast(1.04) saturate(1.08);
+}
+
+.skin-gilded {
+  filter: sepia(0.32) saturate(1.55) brightness(1.08) contrast(1.12)
+    drop-shadow(0 0 8px rgba(255, 225, 156, 0.5));
+}
+
+.skin-ink {
+  filter: grayscale(0.76) contrast(1.36) brightness(0.95)
+    drop-shadow(0 0 6px rgba(201, 64, 56, 0.38));
+}
+
+/* 0-3 阶进化灵环 */
+.evo-aura-0 {
+  box-shadow: inset 0 0 12px rgba(230, 194, 120, 0.12);
+}
+
+.evo-aura-1 {
+  box-shadow:
+    inset 0 0 16px rgba(108, 227, 196, 0.22),
+    0 0 12px rgba(108, 227, 196, 0.18);
+}
+
+.evo-aura-2 {
+  box-shadow:
+    inset 0 0 18px rgba(242, 169, 59, 0.3),
+    0 0 16px rgba(242, 169, 59, 0.28);
+}
+
+.evo-aura-3 {
+  box-shadow:
+    inset 0 0 22px rgba(255, 225, 156, 0.42),
+    0 0 22px rgba(242, 82, 68, 0.35);
 }
 
 @keyframes shanhaiPulse {
@@ -93,7 +134,7 @@ button:disabled {
     box-shadow: 0 0 12px rgba(230, 194, 120, 0.25);
   }
   50% {
-    box-shadow: 0 0 24px rgba(230, 194, 120, 0.55);
+    box-shadow: 0 0 24px rgba(230, 194, 120, 0.58);
   }
 }
 
@@ -112,5 +153,23 @@ button:disabled {
   }
   to {
     transform: rotate(360deg);
+  }
+}
+
+@keyframes shanhaiShimmer {
+  0% {
+    transform: translateX(-130%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(230%) skewX(-18deg);
+  }
+}
+
+@keyframes raritySpGlow {
+  0%, 100% {
+    box-shadow: 0 0 14px rgba(242, 82, 68, 0.35), 0 0 4px rgba(255, 225, 156, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(242, 82, 68, 0.58), 0 0 10px rgba(255, 225, 156, 0.52);
   }
 }

@@ -1,16 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {
-  ArrowUpCircle,
-  CheckCircle2,
-  Compass,
-  Hammer,
-  Plus,
-  Shield,
-  Sparkles,
-  Trash2,
-  Wand2,
-  Zap,
-} from 'lucide-react';
+import { getArtifactArtUrl, getBeastArtUrl } from '../assets/artManifest';
 import { guofengAudio } from '../audio';
 import { renderBeastPortraitDataUrl } from '../canvas';
 import {
@@ -30,7 +19,7 @@ import {
   getBeastEquippedRunes,
 } from '../engine';
 import { useGameStore } from '../state/gameStore';
-import type { ArtifactDef, OwnedBeast } from '../types/game';
+import type { ArtifactDef, BeastSkin, OwnedBeast } from '../types/game';
 import {
   BeastCard,
   FACTION_LABELS,
@@ -38,6 +27,29 @@ import {
   formatPower,
 } from './BeastCard';
 import type { ScreenProps } from './HomeHub';
+import {
+  ArtifactIcon,
+  CheckSealIcon,
+  DevourCauldronIcon,
+  FactionCrestIcon,
+  PlusSealIcon,
+  PowerEmblemIcon,
+  ShieldAuraIcon,
+  SparkSealIcon,
+  StanceIcon,
+  TrashSealIcon,
+  UpgradeArrowIcon,
+} from './icons';
+
+function getSkinImgFilter(skin: BeastSkin = 'classic'): string | undefined {
+  if (skin === 'gilded') {
+    return 'sepia(0.55) saturate(2.05) brightness(1.08) contrast(1.08)';
+  }
+  if (skin === 'ink') {
+    return 'grayscale(0.9) contrast(1.26) brightness(1.05)';
+  }
+  return undefined;
+}
 
 export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
   const {
@@ -217,9 +229,11 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
     const beast = slotBeasts[slotIdx];
     const tpl = beast ? BEAST_MAP[beast.templateId] : undefined;
     const isSelected = activeSlot === slotIdx;
+    const aiArt = tpl ? getBeastArtUrl(tpl.id) : null;
     const portrait =
       beast && tpl
-        ? renderBeastPortraitDataUrl(
+        ? aiArt ??
+          renderBeastPortraitDataUrl(
             tpl,
             beast.evolution,
             120,
@@ -265,7 +279,13 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
             <img
               src={portrait}
               alt={tpl.name}
-              style={{ width: 52, height: 52, objectFit: 'contain' }}
+              style={{
+                width: 52,
+                height: 52,
+                objectFit: aiArt ? 'cover' : 'contain',
+                borderRadius: aiArt ? 8 : undefined,
+                filter: aiArt ? getSkinImgFilter(beast.skin ?? 'classic') : undefined,
+              }}
             />
             <div
               style={{
@@ -295,14 +315,14 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
                   setFormationSlot(slotIdx, null);
                 }}
               >
-                <Trash2 size={9} />
+                <TrashSealIcon size={10} />
                 下阵
               </button>
             )}
           </>
         ) : (
           <>
-            <Plus size={18} color="var(--ink-gold)" />
+            <PlusSealIcon size={18} />
             <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
               {rowLabel} {slotIdx + 1}位
             </span>
@@ -341,34 +361,53 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
             data-testid="btn-auto-formation"
             onClick={handleAutoBest}
           >
-            <Wand2 size={14} />
+            <SparkSealIcon size={14} />
             一键最强布阵
           </button>
         </div>
 
         {/* 5-Slot Formation Arena */}
-        <div className="formation-arena">
-          <div className="formation-row-label">
-            <span>
-              <Shield size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />
+        <div className="formation-arena" style={{ position: 'relative' }}>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 360 190"
+            preserveAspectRatio="none"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              pointerEvents: 'none',
+              opacity: 0.32,
+            }}
+          >
+            <line x1="115" y1="54" x2="245" y2="54" stroke="#e6c278" strokeWidth="1.2" strokeDasharray="4 4" />
+            <line x1="115" y1="54" x2="72" y2="144" stroke="#6ce3c4" strokeWidth="1" />
+            <line x1="115" y1="54" x2="180" y2="144" stroke="#e6c278" strokeWidth="1" />
+            <line x1="245" y1="54" x2="180" y2="144" stroke="#e6c278" strokeWidth="1" />
+            <line x1="245" y1="54" x2="288" y2="144" stroke="#6ce3c4" strokeWidth="1" />
+          </svg>
+          <div className="formation-row-label" style={{ position: 'relative', zIndex: 1 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <ShieldAuraIcon size={13} />
               前排承伤位（优先承伤：坦/战）
             </span>
             <span className="gf-muted">
               当前选中：{activeSlot < 2 ? '前排' : '后排'} {activeSlot + 1}号位
             </span>
           </div>
-          <div className="formation-row-front">
+          <div className="formation-row-front" style={{ position: 'relative', zIndex: 1 }}>
             {renderSlot(0, '前排')}
             {renderSlot(1, '前排')}
           </div>
 
-          <div className="formation-row-label" style={{ marginTop: 2 }}>
-            <span>
-              <Zap size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />
+          <div className="formation-row-label" style={{ marginTop: 2, position: 'relative', zIndex: 1 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <PowerEmblemIcon size={13} />
               后排输出/辅助位（法/刺/辅）
             </span>
           </div>
-          <div className="formation-row-back">
+          <div className="formation-row-back" style={{ position: 'relative', zIndex: 1 }}>
             {renderSlot(2, '后排')}
             {renderSlot(3, '后排')}
             {renderSlot(4, '后排')}
@@ -418,8 +457,12 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
                       color: isSelected
                         ? 'var(--ink-gold-bright)'
                         : 'var(--text-primary)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
                     }}
                   >
+                    <StanceIcon stanceId={stance.id} size={18} active={isSelected} />
                     {stance.name}
                   </span>
                   {isSelected && (
@@ -462,57 +505,71 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
             data-testid="btn-forge-artifact"
             onClick={handleForgeArtifact}
           >
-            <Hammer size={12} />
+            <DevourCauldronIcon size={13} />
             天工铸器 (150萃)
           </button>
         </div>
 
-        {equippedArtifactObj ? (
-          <div className="artifact-equipped-card" data-testid="equipped-artifact-card">
-            <div
-              className="artifact-seal-icon"
-              style={{ borderColor: equippedArtifactObj.def.visualColor }}
-            >
-              <Sparkles size={20} color={equippedArtifactObj.def.visualColor} />
+        {equippedArtifactObj ? (() => {
+          const eqArtUrl = getArtifactArtUrl(equippedArtifactObj.def.id);
+          return (
+            <div className="artifact-equipped-card" data-testid="equipped-artifact-card">
+              <div
+                className="artifact-seal-icon"
+                style={{
+                  borderColor: equippedArtifactObj.def.visualColor,
+                  overflow: 'hidden',
+                }}
+              >
+                {eqArtUrl ? (
+                  <img
+                    src={eqArtUrl}
+                    alt={equippedArtifactObj.def.name}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                ) : (
+                  <ArtifactIcon artifactId={equippedArtifactObj.def.id} size={24} />
+                )}
+              </div>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                  <span
+                    className="gf-badge"
+                    style={{
+                      background: RARITY_COLORS[equippedArtifactObj.def.rarity].bg,
+                      color: '#fff',
+                    }}
+                  >
+                    {equippedArtifactObj.def.rarity}
+                  </span>
+                  <span
+                    style={{
+                      fontFamily: 'var(--font-serif)',
+                      fontSize: 14,
+                      fontWeight: 700,
+                      color: 'var(--ink-gold-bright)',
+                    }}
+                  >
+                    {equippedArtifactObj.def.name} Lv.{equippedArtifactObj.level}
+                  </span>
+                </div>
+                <div className="gf-muted" style={{ marginTop: 2 }}>
+                  {equippedArtifactObj.def.description}（当前效应 +
+                  {equippedArtifactObj.def.effectBaseValue +
+                    equippedArtifactObj.def.effectPerLevel *
+                      (equippedArtifactObj.level - 1)}
+                  {equippedArtifactObj.def.passiveKind === 'team_rage_start'
+                    ? '怒气'
+                    : '%'}
+                  ）
+                </div>
+                <div style={{ fontSize: 10, color: '#6ce3c4', marginTop: 2 }}>
+                  全队加成：{formatArtifactStatSummary(equippedArtifactObj.def, equippedArtifactObj.level)}
+                </div>
+              </div>
             </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                <span
-                  className="gf-badge"
-                  style={{
-                    background: RARITY_COLORS[equippedArtifactObj.def.rarity].bg,
-                    color: '#fff',
-                  }}
-                >
-                  {equippedArtifactObj.def.rarity}
-                </span>
-                <span
-                  style={{
-                    fontFamily: 'var(--font-serif)',
-                    fontSize: 14,
-                    fontWeight: 700,
-                    color: 'var(--ink-gold-bright)',
-                  }}
-                >
-                  {equippedArtifactObj.def.name} Lv.{equippedArtifactObj.level}
-                </span>
-              </div>
-              <div className="gf-muted" style={{ marginTop: 2 }}>
-                {equippedArtifactObj.def.description}（当前效应 +
-                {equippedArtifactObj.def.effectBaseValue +
-                  equippedArtifactObj.def.effectPerLevel *
-                    (equippedArtifactObj.level - 1)}
-                {equippedArtifactObj.def.passiveKind === 'team_rage_start'
-                  ? '怒气'
-                  : '%'}
-                ）
-              </div>
-              <div style={{ fontSize: 10, color: '#6ce3c4', marginTop: 2 }}>
-                全队加成：{formatArtifactStatSummary(equippedArtifactObj.def, equippedArtifactObj.level)}
-              </div>
-            </div>
-          </div>
-        ) : (
+          );
+        })() : (
           <div className="gf-muted" style={{ marginBottom: 8 }}>
             暂未佩戴镇阵法宝，点击下方已拥有灵器即可佩戴。
           </div>
@@ -526,6 +583,7 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
             const isMaxLevel = owned.level >= 20;
             const upgradeEssence = 80 * owned.level;
             const upgradeStones = 400 * owned.level;
+            const artUrl = getArtifactArtUrl(def.id);
 
             return (
               <div
@@ -536,11 +594,33 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
                     gap: 8,
                   }}
                 >
-                  <div style={{ minWidth: 0 }}>
+                  <div
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 8,
+                      border: `1px solid ${def.visualColor}`,
+                      background: 'rgba(12, 9, 8, 0.9)',
+                      display: 'grid',
+                      placeItems: 'center',
+                      overflow: 'hidden',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {artUrl ? (
+                      <img
+                        src={artUrl}
+                        alt={def.name}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      <ArtifactIcon artifactId={def.id} size={22} />
+                    )}
+                  </div>
+                  <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                       <span
                         className="gf-badge"
@@ -600,7 +680,7 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
                     data-testid={`btn-upgrade-artifact-${owned.artifactId}`}
                     onClick={() => handleUpgradeArtifact(owned.artifactId)}
                   >
-                    <ArrowUpCircle size={12} />
+                    <UpgradeArrowIcon size={12} />
                     {isMaxLevel
                       ? '已满级'
                       : `温养 (${upgradeEssence}萃/${upgradeStones}石)`}
@@ -644,10 +724,7 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-                      <Zap
-                        size={13}
-                        color={isActive ? '#ffe19c' : 'var(--text-muted)'}
-                      />
+                      <PowerEmblemIcon size={14} active={isActive} />
                       <span
                         style={{
                           fontFamily: 'var(--font-serif)',
@@ -679,31 +756,58 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
                     </span>
                   </div>
 
-                  <div className="gf-pill-row">
-                    {combo.requiredBeastIds.map((tplId) => {
+                  {/* Linked Dual-Beast Portraits */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    {combo.requiredBeastIds.map((tplId, idx) => {
                       const tpl = BEAST_MAP[tplId];
                       const hasDeployed = deployedTemplateSet.has(tplId);
+                      const aiArt = tpl ? getBeastArtUrl(tpl.id) : null;
+                      const thumbUrl = tpl
+                        ? aiArt ?? renderBeastPortraitDataUrl(tpl, 1, 72)
+                        : '';
                       return (
-                        <span
-                          key={tplId}
-                          className="gf-badge"
-                          style={{
-                            background: hasDeployed
-                              ? 'rgba(63,184,154,0.2)'
-                              : 'rgba(14,11,9,0.85)',
-                            border: `1px solid ${
-                              hasDeployed
-                                ? 'rgba(63,184,154,0.55)'
-                                : 'rgba(255,240,210,0.14)'
-                            }`,
-                            color: hasDeployed
-                              ? 'var(--ink-jade-bright)'
-                              : 'var(--text-muted)',
-                          }}
-                        >
-                          {hasDeployed ? '✓ ' : ''}
-                          {tpl?.name ?? tplId}
-                        </span>
+                        <React.Fragment key={tplId}>
+                          {idx > 0 && <SparkSealIcon size={12} active={isActive} />}
+                          <span
+                            className="gf-badge"
+                            style={{
+                              background: hasDeployed
+                                ? 'rgba(63,184,154,0.2)'
+                                : 'rgba(14,11,9,0.85)',
+                              border: `1px solid ${
+                                hasDeployed
+                                  ? 'rgba(63,184,154,0.55)'
+                                  : 'rgba(255,240,210,0.14)'
+                              }`,
+                              color: hasDeployed
+                                ? 'var(--ink-jade-bright)'
+                                : 'var(--text-muted)',
+                              padding: '2px 6px 2px 3px',
+                            }}
+                          >
+                            {thumbUrl && (
+                              <img
+                                src={thumbUrl}
+                                alt={tpl?.name ?? tplId}
+                                style={{
+                                  width: 18,
+                                  height: 18,
+                                  borderRadius: 4,
+                                  objectFit: aiArt ? 'cover' : 'contain',
+                                }}
+                              />
+                            )}
+                            {hasDeployed && <CheckSealIcon size={10} />}
+                            {tpl?.name ?? tplId}
+                          </span>
+                        </React.Fragment>
                       );
                     })}
                   </div>
@@ -752,9 +856,9 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
                     }}
                   >
                     {isActive ? (
-                      <CheckCircle2 size={13} color="var(--ink-jade-bright)" />
+                      <CheckSealIcon size={13} />
                     ) : (
-                      <Sparkles size={12} color="var(--text-muted)" />
+                      <SparkSealIcon size={12} active={false} />
                     )}
                     <span>{bond.name}</span>
                   </div>
@@ -785,17 +889,32 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
       <section className="gf-panel">
         <div className="gf-panel-header" style={{ marginBottom: 4 }}>
           <h3 className="gf-section-title">
-            <Compass size={13} /> 五域五行克制法则
+            <StanceIcon stanceId="bagua" size={14} /> 五域五行克制法则
           </h3>
         </div>
-        <div className="gf-subtext" style={{ fontSize: 11 }}>
-          <strong style={{ color: '#6ce3c4' }}>四海</strong> 克{' '}
-          <strong style={{ color: '#ff8a7a' }}>八荒</strong> →{' '}
-          <strong style={{ color: '#ffcb6b' }}>九州</strong> →{' '}
-          <strong style={{ color: '#d09bff' }}>太古</strong> →{' '}
+        <div
+          className="gf-subtext"
+          style={{
+            fontSize: 11,
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 4,
+          }}
+        >
+          <FactionCrestIcon faction="sihai" size={12} />
+          <strong style={{ color: '#6ce3c4' }}>四海</strong> 克
+          <FactionCrestIcon faction="bahuang" size={12} />
+          <strong style={{ color: '#ff8a7a' }}>八荒</strong> →
+          <FactionCrestIcon faction="jiuzhou" size={12} />
+          <strong style={{ color: '#ffcb6b' }}>九州</strong> →
+          <FactionCrestIcon faction="taigu" size={12} />
+          <strong style={{ color: '#d09bff' }}>太古</strong> →
           <strong style={{ color: '#6ce3c4' }}>四海</strong>（克制增伤{' '}
           <strong style={{ color: 'var(--ink-gold-bright)' }}>+20%</strong>
-          ）；<strong style={{ color: '#f2a93b' }}>混沌</strong> 独立太虚，无克亦不被克。
+          ）；
+          <FactionCrestIcon faction="hundun" size={12} />
+          <strong style={{ color: '#f2a93b' }}>混沌</strong> 独立太虚，无克亦不被克。
         </div>
       </section>
 

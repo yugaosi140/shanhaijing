@@ -1,24 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  BookOpen,
-  CalendarCheck,
-  CheckCircle2,
-  Compass,
-  Copy,
-  Crown,
-  Download,
-  Flame,
-  Gift,
-  LayoutGrid,
-  Save,
-  ShieldCheck,
-  Sparkles,
-  Swords,
-  TowerControl,
-  X,
-  Zap,
-} from 'lucide-react';
 import { guofengAudio } from '../audio';
+import { getBeastArtUrl, getSceneArtUrl } from '../assets/artManifest';
 import { renderBeastPortraitDataUrl } from '../canvas';
 import {
   ADVENTURE_EVENTS,
@@ -43,6 +25,7 @@ import { useGameStore } from '../state/gameStore';
 import type {
   AdventureEvent,
   BeastRole,
+  BeastSkin,
   ChapterStage,
   OwnedBeast,
   SectTechState,
@@ -53,6 +36,30 @@ import {
   RARITY_COLORS,
   formatPower,
 } from './BeastCard';
+import {
+  AdventureIcon,
+  ArenaIcon,
+  BeastEggIcon,
+  CheckInIcon,
+  CheckSealIcon,
+  CloseSealIcon,
+  CopySealIcon,
+  CrownSealIcon,
+  DownloadSealIcon,
+  FactionCrestIcon,
+  NavCodexIcon,
+  NavFormationIcon,
+  NavSummonIcon,
+  PowerEmblemIcon,
+  RefreshSealIcon,
+  RoleEmblemIcon,
+  SaveJadeIcon,
+  SectHallIcon,
+  ShopLanternIcon,
+  SparkSealIcon,
+  TowerIcon,
+  WorldBossIcon,
+} from './icons';
 
 export interface ScreenProps {
   onStartBattle?: (config: {
@@ -101,6 +108,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [sectModalOpen, setSectModalOpen] = useState(false);
   const [saveCodeInput, setSaveCodeInput] = useState('');
+  const [leaderArtFailed, setLeaderArtFailed] = useState(false);
 
   useEffect(() => {
     setNowMs(Date.now());
@@ -180,6 +188,10 @@ export const HomeHub: React.FC<ScreenProps> = ({
     ? BEAST_MAP[leaderBeast.templateId]
     : undefined;
 
+  useEffect(() => {
+    setLeaderArtFailed(false);
+  }, [leaderTemplate?.id]);
+
   const leaderStats = useMemo(() => {
     if (!leaderBeast) return null;
     return computeBeastStats(
@@ -195,15 +207,24 @@ export const HomeHub: React.FC<ScreenProps> = ({
     );
   }, [leaderBeast, state.codexUnlocked.length, state.runes, state.equippedRunes, state.sectTech]);
 
-  const leaderPortrait = useMemo(() => {
-    if (!leaderTemplate || !leaderBeast) return '';
+  const leaderSkin: BeastSkin = leaderBeast?.skin ?? 'classic';
+  const leaderAiUrl =
+    leaderTemplate && !leaderArtFailed
+      ? getBeastArtUrl(leaderTemplate.id)
+      : null;
+
+  const leaderFallbackPortrait = useMemo(() => {
+    if (!leaderTemplate || !leaderBeast || leaderAiUrl) return '';
     return renderBeastPortraitDataUrl(
       leaderTemplate,
       leaderBeast.evolution,
       200,
-      leaderBeast.skin ?? 'classic'
+      leaderSkin
     );
-  }, [leaderTemplate, leaderBeast]);
+  }, [leaderTemplate, leaderBeast, leaderAiUrl, leaderSkin]);
+
+  const leaderPortrait = leaderAiUrl ?? leaderFallbackPortrait;
+  const isLeaderAiArt = Boolean(leaderAiUrl);
 
   const teamPower = useMemo(
     () =>
@@ -379,15 +400,26 @@ export const HomeHub: React.FC<ScreenProps> = ({
       leaderTemplate.evolutions[0]
     : undefined;
 
+  const homeSceneUrl = getSceneArtUrl('home');
+
   return (
     <div className="screen-stack" data-testid="screen-home">
-      {/* Showcase Leader Hero */}
+      {/* Showcase Leader Hero — 云海仙山全景画卷 & 镇殿主将立绘展示台 */}
       <section className="home-hero">
+        {homeSceneUrl && (
+          <div
+            className="home-hero-scenic-bg"
+            style={{ backgroundImage: `url(${homeSceneUrl})` }}
+          />
+        )}
+        <div className="home-hero-scenic-mask" />
         <div className="home-hero-bagua" />
         <div className="home-hero-grid">
           <button
             type="button"
-            className="home-leader-stage"
+            className={`home-leader-stage ${
+              leaderBeast ? `evo-aura-${leaderBeast.evolution}` : ''
+            }`}
             data-testid="btn-leader-portrait"
             onClick={() => {
               guofengAudio.playClick();
@@ -395,14 +427,22 @@ export const HomeHub: React.FC<ScreenProps> = ({
             }}
             title="前往异兽录培养主将"
           >
+            <div className="home-leader-disc" />
             {leaderPortrait ? (
               <img
                 src={leaderPortrait}
                 alt={leaderEvo?.name ?? leaderTemplate?.name ?? '镇山神兽'}
-                className="home-leader-img"
+                className={`home-leader-img ${
+                  isLeaderAiArt ? `is-ai-art skin-${leaderSkin}` : ''
+                }`}
+                onError={() => {
+                  if (leaderAiUrl && !leaderArtFailed) {
+                    setLeaderArtFailed(true);
+                  }
+                }}
               />
             ) : (
-              <Sparkles size={40} color="var(--ink-gold)" />
+              <SparkSealIcon size={40} />
             )}
           </button>
 
@@ -423,12 +463,15 @@ export const HomeHub: React.FC<ScreenProps> = ({
                 <span
                   className="gf-badge"
                   style={{
-                    background: 'rgba(230, 194, 120, 0.16)',
+                    background: 'rgba(230, 194, 120, 0.18)',
                     color: 'var(--ink-gold-bright)',
                     border: '1px solid var(--border-gold)',
                   }}
                 >
-                  {FACTION_LABELS[leaderTemplate.faction]} · {ROLE_LABELS[leaderTemplate.role]}
+                  <FactionCrestIcon faction={leaderTemplate.faction} size={11} />
+                  {FACTION_LABELS[leaderTemplate.faction]} ·{' '}
+                  <RoleEmblemIcon role={leaderTemplate.role} size={11} />
+                  {ROLE_LABELS[leaderTemplate.role]}
                 </span>
               )}
               {leaderBeast && (
@@ -440,15 +483,16 @@ export const HomeHub: React.FC<ScreenProps> = ({
                     border: '1px solid rgba(242, 169, 59, 0.48)',
                   }}
                 >
-                  ✦ {EVO_STAGE_LABELS[leaderBeast.evolution]}
+                  <SparkSealIcon size={10} />
+                  {EVO_STAGE_LABELS[leaderBeast.evolution]}
                 </span>
               )}
               <span
                 className="gf-badge"
                 style={{
-                  background: 'rgba(63, 184, 154, 0.18)',
+                  background: 'rgba(63, 184, 154, 0.2)',
                   color: '#6ce3c4',
-                  border: '1px solid rgba(63, 184, 154, 0.45)',
+                  border: '1px solid rgba(63, 184, 154, 0.48)',
                 }}
               >
                 羁绊 ×{activeBonds.length}
@@ -461,7 +505,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
             >
               {leaderEvo?.name ?? leaderTemplate?.name ?? '山海守护兽'}
             </h2>
-            <div className="gf-muted">
+            <div className="gf-muted" style={{ color: 'var(--text-secondary)' }}>
               {leaderEvo?.title ?? leaderTemplate?.title ?? '太古灵脉镇守'} ·{' '}
               {leaderBeast ? `Lv.${leaderBeast.level} (${EVO_STAGE_LABELS[leaderBeast.evolution]})` : ''}
             </div>
@@ -475,19 +519,43 @@ export const HomeHub: React.FC<ScreenProps> = ({
                 marginTop: 2,
               }}
             >
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#ffe19c' }}>
-                主将战力 {leaderStats ? formatPower(leaderStats.power) : 0}
-              </span>
-              <button
-                type="button"
-                className="gf-btn gf-btn-sm gf-btn-ghost"
-                onClick={() => {
-                  guofengAudio.playClick();
-                  setActiveTab('beasts');
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: '#ffe19c',
                 }}
               >
-                培养
-              </button>
+                <PowerEmblemIcon size={13} />
+                主将战力 {leaderStats ? formatPower(leaderStats.power) : 0}
+              </span>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <button
+                  type="button"
+                  className="gf-btn gf-btn-sm gf-btn-ghost"
+                  onClick={() => {
+                    guofengAudio.playClick();
+                    setActiveTab('formation');
+                  }}
+                  title="前往阵法更换主将"
+                >
+                  <RefreshSealIcon size={11} />
+                  换将
+                </button>
+                <button
+                  type="button"
+                  className="gf-btn gf-btn-sm gf-btn-gold"
+                  onClick={() => {
+                    guofengAudio.playClick();
+                    setActiveTab('beasts');
+                  }}
+                >
+                  培养
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -556,7 +624,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
             setCheckInModalOpen(true);
           }}
         >
-          <CalendarCheck size={13} />
+          <CheckInIcon size={14} active={canClaimCheckInToday} />
           签到 ({state.checkInDaysClaimed}/7)
         </button>
 
@@ -569,7 +637,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
             setSectModalOpen(true);
           }}
         >
-          <ShieldCheck size={13} />
+          <SectHallIcon size={14} active={state.sectPrayedDate !== todayStr} />
           山海仙盟
         </button>
 
@@ -579,7 +647,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
           data-testid="btn-save-modal"
           onClick={handleOpenSaveModal}
         >
-          <Save size={13} />
+          <SaveJadeIcon size={14} />
           存档码
         </button>
       </section>
@@ -600,7 +668,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
               animation: pendingIdle.minutes > 0 ? 'shanhaiPulse 2.4s infinite' : undefined,
             }}
           >
-            <Gift size={20} color="var(--ink-gold-bright)" />
+            <ShopLanternIcon size={22} />
           </div>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-gold-bright)' }}>
@@ -631,7 +699,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
             data-testid="btn-fast-idle"
             onClick={handleFastIdle}
           >
-            <Zap size={12} />
+            <SparkSealIcon size={12} />
             灵脉加速 ({state.fastIdleUsesToday === 0 ? '免费' : '50玉'})
           </button>
         </div>
@@ -654,7 +722,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
                 setGuideDismissed(true);
               }}
             >
-              <X size={12} />
+              <CloseSealIcon size={12} />
             </button>
           </div>
           <div className="starter-guide-steps">
@@ -679,8 +747,22 @@ export const HomeHub: React.FC<ScreenProps> = ({
                 >
                   {step.label}
                 </span>
-                <span className="gf-muted" style={{ fontSize: 10 }}>
-                  {step.done ? '✓ 已达成' : '前往完成'}
+                <span
+                  className="gf-muted"
+                  style={{
+                    fontSize: 10,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                  }}
+                >
+                  {step.done ? (
+                    <>
+                      <CheckSealIcon size={11} /> 已达成
+                    </>
+                  ) : (
+                    '前往完成'
+                  )}
                 </span>
               </button>
             ))}
@@ -732,7 +814,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
               data-testid="btn-quick-challenge"
               onClick={handleQuickChallenge}
             >
-              <Swords size={15} />
+              <ArenaIcon size={15} />
               出战
             </button>
           </div>
@@ -780,7 +862,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
                 setAdventureModalOpen(true);
               }}
             >
-              <Compass size={14} />
+              <AdventureIcon size={15} />
               前往抉择
             </button>
           </div>
@@ -802,7 +884,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--ink-gold-bright)', fontWeight: 700, fontSize: 13 }}>
-            <Sparkles size={15} />
+            <NavSummonIcon size={16} active />
             <span>太古祭坛孵蛋</span>
           </div>
           <div className="gf-muted">
@@ -819,7 +901,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#6ce3c4', fontWeight: 700, fontSize: 13 }}>
-            <LayoutGrid size={15} />
+            <NavFormationIcon size={16} active />
             <span>五兽阵法</span>
           </div>
           <div className="gf-muted">
@@ -836,7 +918,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#ff8a7a', fontWeight: 700, fontSize: 13 }}>
-            <TowerControl size={15} />
+            <TowerIcon size={16} />
             <span>昆仑镇妖塔</span>
           </div>
           <div className="gf-muted">
@@ -853,7 +935,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#d09bff', fontWeight: 700, fontSize: 13 }}>
-            <BookOpen size={15} />
+            <NavCodexIcon size={16} active />
             <span>山海经图鉴</span>
           </div>
           <div className="gf-muted">
@@ -872,7 +954,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
           <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
             <div className="gf-panel-header" style={{ marginBottom: 0 }}>
               <h3 className="gf-section-title" style={{ fontSize: 16 }}>
-                <Crown size={15} color="var(--ink-gold)" />
+                <CrownSealIcon size={16} />
                 {availableAdventure.title}
               </h3>
               <button
@@ -881,7 +963,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
                 onClick={() => setAdventureModalOpen(false)}
                 aria-label="关闭奇遇弹窗"
               >
-                <X size={14} />
+                <CloseSealIcon size={14} />
               </button>
             </div>
 
@@ -931,7 +1013,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
                       >
                         {choice.label}
                       </span>
-                      <Flame size={13} color="var(--ink-crimson-bright)" />
+                      <WorldBossIcon size={14} />
                     </div>
                     <div className="gf-muted">{choice.description}</div>
                     <div
@@ -961,7 +1043,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
           <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
             <div className="gf-panel-header" style={{ marginBottom: 0 }}>
               <h3 className="gf-section-title" style={{ fontSize: 16 }}>
-                <CalendarCheck size={15} color="var(--ink-gold)" />
+                <CheckInIcon size={16} />
                 七日仙缘签到礼
               </h3>
               <button
@@ -970,7 +1052,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
                 onClick={() => setCheckInModalOpen(false)}
                 aria-label="关闭签到弹窗"
               >
-                <X size={14} />
+                <CloseSealIcon size={14} />
               </button>
             </div>
 
@@ -1013,9 +1095,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
                         {item.label}
                       </div>
                     </div>
-                    {claimed && (
-                      <CheckCircle2 size={14} color="var(--ink-jade-bright)" />
-                    )}
+                    {claimed && <CheckSealIcon size={15} />}
                   </div>
                 );
               })}
@@ -1028,7 +1108,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
               data-testid="btn-claim-checkin"
               onClick={handleClaimCheckIn}
             >
-              <Gift size={15} />
+              <BeastEggIcon size={16} />
               {state.checkInDaysClaimed >= 7
                 ? '七日豪礼已全领'
                 : canClaimCheckInToday
@@ -1049,7 +1129,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
           <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
             <div className="gf-panel-header" style={{ marginBottom: 0 }}>
               <h3 className="gf-section-title" style={{ fontSize: 16 }}>
-                <Save size={15} color="var(--ink-gold)" />
+                <SaveJadeIcon size={16} />
                 山海存档码（导出 / 导入）
               </h3>
               <button
@@ -1058,7 +1138,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
                 onClick={() => setSaveModalOpen(false)}
                 aria-label="关闭存档弹窗"
               >
-                <X size={14} />
+                <CloseSealIcon size={14} />
               </button>
             </div>
 
@@ -1081,7 +1161,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
                 data-testid="btn-copy-save"
                 onClick={handleCopySave}
               >
-                <Copy size={14} />
+                <CopySealIcon size={14} />
                 生成并复制
               </button>
 
@@ -1091,7 +1171,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
                 data-testid="btn-import-save"
                 onClick={handleImportSave}
               >
-                <Download size={14} />
+                <DownloadSealIcon size={14} />
                 导入存档
               </button>
             </div>
@@ -1109,7 +1189,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
           <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
             <div className="gf-panel-header" style={{ marginBottom: 0 }}>
               <h3 className="gf-section-title" style={{ fontSize: 16 }}>
-                <ShieldCheck size={15} color="var(--ink-jade-bright)" />
+                <SectHallIcon size={16} />
                 山海仙盟 · 宗门秘术
               </h3>
               <button
@@ -1118,7 +1198,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
                 onClick={() => setSectModalOpen(false)}
                 aria-label="关闭仙盟弹窗"
               >
-                <X size={14} />
+                <CloseSealIcon size={14} />
               </button>
             </div>
 

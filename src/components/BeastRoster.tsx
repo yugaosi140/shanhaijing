@@ -1,19 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  ArrowUpCircle,
-  Crown,
-  Flame,
-  Hammer,
-  Lock,
-  Palette,
-  RotateCcw,
-  Sparkles,
-  Star,
-  Unlock,
-  Wand2,
-  X,
-  Zap,
-} from 'lucide-react';
+import { getBeastArtUrl } from '../assets/artManifest';
 import { guofengAudio } from '../audio';
 import { renderBeastPortraitDataUrl } from '../canvas';
 import {
@@ -35,6 +21,7 @@ import {
 } from '../engine';
 import { useGameStore } from '../state/gameStore';
 import type {
+  BeastSkin,
   BeastTemplate,
   EvolutionStage,
   Faction,
@@ -52,6 +39,23 @@ import {
   formatPower,
 } from './BeastCard';
 import type { ScreenProps } from './HomeHub';
+import {
+  CloseSealIcon,
+  CrownSealIcon,
+  DevourCauldronIcon,
+  FactionCrestIcon,
+  LockSealIcon,
+  PowerEmblemIcon,
+  RebirthLotusIcon,
+  RoleEmblemIcon,
+  RuneSetIcon,
+  RuneSlotIcon,
+  SkinMirrorIcon,
+  SparkSealIcon,
+  StarJadeIcon,
+  UnlockSealIcon,
+  UpgradeArrowIcon,
+} from './icons';
 
 const RARITY_RANK: Record<Rarity, number> = {
   SP: 5,
@@ -79,6 +83,39 @@ const SORT_OPTIONS: { key: RosterSortKey; label: string }[] = [
 ];
 
 const RUNE_SLOTS: RuneSlot[] = ['jiao', 'zhao', 'yu', 'jia'];
+
+function getSkinImgFilter(skin: BeastSkin = 'classic'): string | undefined {
+  if (skin === 'gilded') {
+    return 'sepia(0.55) saturate(2.05) brightness(1.08) contrast(1.08) drop-shadow(0 0 10px rgba(255, 212, 102, 0.52))';
+  }
+  if (skin === 'ink') {
+    return 'grayscale(0.9) contrast(1.26) brightness(1.05) drop-shadow(0 0 8px rgba(227, 66, 52, 0.34))';
+  }
+  return undefined;
+}
+
+function getEvoPedestalStyle(evolution: EvolutionStage): React.CSSProperties {
+  if (evolution >= 3) {
+    return {
+      borderColor: '#ffcf6e',
+      boxShadow:
+        '0 0 22px rgba(242, 169, 59, 0.45), inset 0 0 16px rgba(242, 82, 68, 0.24)',
+    };
+  }
+  if (evolution === 2) {
+    return {
+      borderColor: 'rgba(255, 224, 150, 0.85)',
+      boxShadow: '0 0 16px rgba(242, 169, 59, 0.32)',
+    };
+  }
+  if (evolution === 1) {
+    return {
+      borderColor: 'rgba(108, 227, 196, 0.65)',
+      boxShadow: '0 0 12px rgba(63, 184, 154, 0.24)',
+    };
+  }
+  return {};
+}
 
 function formatRuneMainStat(rune: OwnedRune): string {
   const st = computeRuneStatsAtLevel(rune);
@@ -250,15 +287,23 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
     );
   }, [selectedBeast, state.codexUnlocked.length, selectedEquippedRunes, state.sectTech]);
 
+  const selectedAiArtUrl = useMemo(
+    () => (selectedTemplate ? getBeastArtUrl(selectedTemplate.id) : null),
+    [selectedTemplate]
+  );
+
   const selectedPortrait = useMemo(() => {
     if (!selectedTemplate || !selectedBeast) return '';
-    return renderBeastPortraitDataUrl(
-      selectedTemplate,
-      selectedBeast.evolution,
-      180,
-      selectedBeast.skin ?? 'classic'
+    return (
+      selectedAiArtUrl ??
+      renderBeastPortraitDataUrl(
+        selectedTemplate,
+        selectedBeast.evolution,
+        180,
+        selectedBeast.skin ?? 'classic'
+      )
     );
-  }, [selectedTemplate, selectedBeast]);
+  }, [selectedTemplate, selectedBeast, selectedAiArtUrl]);
 
   const fodderBeasts = useMemo(() => {
     const set = new Set(fodderUids);
@@ -429,21 +474,43 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
       {selectedBeast && selectedTemplate && selectedStats && (
         <section className="gf-panel" data-testid="beast-inspector">
           <div className="inspector-hero">
-            <div className="inspector-portrait-box">
+            <div
+              className={`inspector-portrait-box skin-${selectedBeast.skin ?? 'classic'} evo-${selectedBeast.evolution}`}
+              style={{
+                ...getEvoPedestalStyle(selectedBeast.evolution),
+                position: 'relative',
+                overflow: 'hidden',
+              }}
+            >
               {selectedPortrait ? (
                 <img
                   src={selectedPortrait}
                   alt={selectedEvoDef?.name ?? selectedTemplate.name}
-                  style={{ width: '92%', height: '92%', objectFit: 'contain' }}
+                  style={{
+                    width: selectedAiArtUrl ? '100%' : '92%',
+                    height: selectedAiArtUrl ? '100%' : '92%',
+                    objectFit: selectedAiArtUrl ? 'cover' : 'contain',
+                    borderRadius: selectedAiArtUrl ? 8 : undefined,
+                    filter: selectedAiArtUrl
+                      ? getSkinImgFilter(selectedBeast.skin ?? 'classic')
+                      : undefined,
+                    transition: 'filter 0.25s ease, transform 0.25s ease',
+                  }}
                 />
               ) : (
-                <Sparkles size={28} color="var(--ink-gold)" />
+                <SparkSealIcon size={28} />
               )}
               <span
                 className="beast-card-rarity-seal"
                 style={{ background: RARITY_COLORS[selectedTemplate.rarity].bg }}
               >
                 {selectedTemplate.rarity}
+              </span>
+              <span
+                className="beast-card-evo-pill"
+                style={{ bottom: 3, left: 3 }}
+              >
+                {EVO_STAGE_LABELS[selectedBeast.evolution]}
               </span>
             </div>
 
@@ -475,7 +542,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                           );
                         }}
                       >
-                        <Crown size={11} />
+                        <CrownSealIcon size={12} />
                         {isLeader ? '当前主将' : '设为主将'}
                       </button>
                     );
@@ -490,26 +557,37 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                       onNotify?.(selectedBeast.locked ? '已解锁异兽' : '已锁定异兽');
                     }}
                   >
-                    {selectedBeast.locked ? <Lock size={12} /> : <Unlock size={12} />}
+                    {selectedBeast.locked ? (
+                      <LockSealIcon size={12} />
+                    ) : (
+                      <UnlockSealIcon size={12} />
+                    )}
                     {selectedBeast.locked ? '已锁' : '未锁'}
                   </button>
                 </div>
               </div>
 
-              <div className="gf-muted">
-                {selectedEvoDef?.title ?? selectedTemplate.title} · {FACTION_LABELS[selectedTemplate.faction]} · Lv.{selectedBeast.level} ·{' '}
-                <strong style={{ color: '#ffd788' }}>
-                  {EVO_STAGE_LABELS[selectedBeast.evolution]}
-                </strong>
+              <div
+                className="gf-muted"
+                style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}
+              >
+                <FactionCrestIcon faction={selectedTemplate.faction} size={13} />
+                <RoleEmblemIcon role={selectedTemplate.role} size={13} />
+                <span>
+                  {selectedEvoDef?.title ?? selectedTemplate.title} · {FACTION_LABELS[selectedTemplate.faction]} · Lv.{selectedBeast.level} ·{' '}
+                  <strong style={{ color: '#ffd788' }}>
+                    {EVO_STAGE_LABELS[selectedBeast.evolution]}
+                  </strong>
+                </span>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ color: '#f6bf4f', fontSize: 12, fontWeight: 700 }}>
-                  <Star size={11} style={{ verticalAlign: '-1px', marginRight: 2 }} />
+                <span style={{ color: '#f6bf4f', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                  <StarJadeIcon size={12} />
                   {selectedBeast.stars}星
                 </span>
-                <span style={{ color: 'var(--ink-gold-bright)', fontSize: 12, fontWeight: 700 }}>
-                  <Zap size={11} style={{ verticalAlign: '-1px', marginRight: 2 }} />
+                <span style={{ color: 'var(--ink-gold-bright)', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                  <PowerEmblemIcon size={12} />
                   战力 {formatPower(selectedStats.power)}
                 </span>
                 {selectedBeast.devourCount > 0 && (
@@ -557,7 +635,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
               data-testid="btn-level-up"
               onClick={() => handleLevelUp(1)}
             >
-              <ArrowUpCircle size={14} />
+              <UpgradeArrowIcon size={14} />
               升级 ({stoneNeed}石/{expNeed}丹)
             </button>
 
@@ -567,7 +645,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
               data-testid="btn-level-up-5"
               onClick={() => handleLevelUp(5)}
             >
-              <ArrowUpCircle size={14} />
+              <UpgradeArrowIcon size={14} />
               连升5级
             </button>
 
@@ -578,7 +656,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
               disabled={selectedBeast.stars >= 10}
               onClick={handleStarUp}
             >
-              <Star size={14} />
+              <StarJadeIcon size={14} />
               {selectedBeast.stars >= 10
                 ? '已满10星'
                 : `升星 (${starCost?.stones ?? 0}石${
@@ -598,7 +676,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                 setFodderUids([]);
               }}
             >
-              <Flame size={14} />
+              <DevourCauldronIcon size={14} />
               {devourMode ? '退出炼妖壶' : '炼妖壶吞噬进化'}
             </button>
           </div>
@@ -636,7 +714,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                   }
                 }}
               >
-                <Palette size={12} color="var(--ink-gold)" />
+                <SkinMirrorIcon size={13} />
                 幻化法相 ({SKIN_LABELS[selectedBeast.skin ?? 'classic']})
               </button>
               <button
@@ -646,7 +724,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                 disabled={selectedBeast.level <= 1}
                 onClick={handleRebirth}
               >
-                <RotateCcw size={12} />
+                <RebirthLotusIcon size={13} />
                 重生
               </button>
             </div>
@@ -660,8 +738,18 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
               data-testid="devour-panel"
             >
               <div className="gf-panel-header" style={{ marginBottom: 0 }}>
-                <span style={{ fontWeight: 700, fontSize: 13, color: '#ff9b92' }}>
-                  🔥 炼妖壶吞噬阵（已选 {fodderBeasts.length} 只祭品）
+                <span
+                  style={{
+                    fontWeight: 700,
+                    fontSize: 13,
+                    color: '#ff9b92',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  <DevourCauldronIcon size={15} />
+                  炼妖壶吞噬阵（已选 {fodderBeasts.length} 只祭品）
                 </span>
                 <button
                   type="button"
@@ -722,7 +810,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                 disabled={fodderBeasts.length === 0}
                 onClick={handleConfirmDevour}
               >
-                <Flame size={14} />
+                <DevourCauldronIcon size={15} />
                 催动炼妖壶吞噬 ({fodderBeasts.length} 兽)
               </button>
             </div>
@@ -732,8 +820,18 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
           <div className="rune-panel" data-testid="rune-panel">
             <div className="gf-panel-header" style={{ marginBottom: 0 }}>
               <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink-gold-bright)' }}>
-                  ✦ 四象符印 ({selectedEquippedRunes.length}/4 · 符库 {state.runes.length})
+                <div
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: 'var(--ink-gold-bright)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  <SparkSealIcon size={14} />
+                  四象符印 ({selectedEquippedRunes.length}/4 · 符库 {state.runes.length})
                 </div>
                 <div className="gf-muted">点击印位可替换或强化，凑齐2/4件激发套装神效</div>
               </div>
@@ -753,7 +851,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                     );
                   }}
                 >
-                  <Wand2 size={11} />
+                  <SparkSealIcon size={12} />
                   一键穿戴
                 </button>
                 <button
@@ -775,7 +873,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                     );
                   }}
                 >
-                  <Hammer size={11} />
+                  <DevourCauldronIcon size={12} />
                   锻造符印 (500石)
                 </button>
               </div>
@@ -806,6 +904,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                           : 'var(--text-muted)',
                     }}
                   >
+                    <RuneSetIcon setId={setDef.id} size={13} />
                     {setDef.name} ({count}/4)
                     {has4pc ? ' · 2+4件激活' : has2pc ? ' · 2件激活' : ''}
                   </span>
@@ -851,8 +950,16 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                           color: eqRune
                             ? setDef?.color ?? 'var(--ink-gold-bright)'
                             : 'var(--text-secondary)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
                         }}
                       >
+                        {eqRune ? (
+                          <RuneSetIcon setId={eqRune.setId} size={14} />
+                        ) : (
+                          <RuneSlotIcon slot={slot} size={14} />
+                        )}
                         [{slotMeta.shortLabel}] {eqRune ? `${setDef?.name}` : slotMeta.label}
                       </span>
                       {eqRune && (
@@ -965,8 +1072,12 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                                     fontSize: 12,
                                     fontWeight: 700,
                                     color: setDef?.color ?? 'var(--text-primary)',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
                                   }}
                                 >
+                                  <RuneSetIcon setId={r.setId} size={13} />
                                   {setDef?.name} Lv.{r.level}
                                 </span>
                                 {ownerName && (
@@ -1151,11 +1262,14 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
           evoCeremony.template.evolutions.find(
             (e) => e.stage === evoCeremony.toStage
           ) ?? evoCeremony.template.evolutions[0];
-        const upgradedPortrait = renderBeastPortraitDataUrl(
-          evoCeremony.template,
-          evoCeremony.toStage,
-          200
-        );
+        const evoAiArt = getBeastArtUrl(evoCeremony.template.id);
+        const upgradedPortrait =
+          evoAiArt ??
+          renderBeastPortraitDataUrl(
+            evoCeremony.template,
+            evoCeremony.toStage,
+            200
+          );
 
         return (
           <div
@@ -1180,7 +1294,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                     border: '1px solid var(--ink-gold)',
                   }}
                 >
-                  <Crown size={11} />
+                  <CrownSealIcon size={12} />
                   炼妖壶 · 境界蜕变
                 </span>
                 <button
@@ -1189,7 +1303,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                   onClick={() => setEvoCeremony(null)}
                   aria-label="关闭进化庆贺"
                 >
-                  <X size={13} />
+                  <CloseSealIcon size={13} />
                 </button>
               </div>
 
@@ -1202,21 +1316,26 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
 
               <div
                 style={{
-                  width: 118,
-                  height: 118,
+                  width: 122,
+                  height: 122,
                   borderRadius: 14,
                   border: '1.5px solid var(--ink-gold-bright)',
                   background:
                     'radial-gradient(circle at 50% 50%, rgba(242,169,59,0.28), rgba(12,9,8,0.94))',
-                  boxShadow: '0 0 26px rgba(242, 169, 59, 0.42)',
+                  boxShadow: '0 0 28px rgba(242, 169, 59, 0.48)',
                   display: 'grid',
                   placeItems: 'center',
+                  overflow: 'hidden',
                 }}
               >
                 <img
                   src={upgradedPortrait}
                   alt={afterEvo?.name ?? evoCeremony.template.name}
-                  style={{ width: 106, height: 106, objectFit: 'contain' }}
+                  style={{
+                    width: evoAiArt ? '100%' : 108,
+                    height: evoAiArt ? '100%' : 108,
+                    objectFit: evoAiArt ? 'cover' : 'contain',
+                  }}
                 />
               </div>
 
@@ -1235,7 +1354,7 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
                     {beforeEvo?.name}（{EVO_STAGE_LABELS[evoCeremony.fromStage]}）
                   </span>
                   <span style={{ color: 'var(--ink-gold)', margin: '0 6px' }}>
-                    ➔
+                    →
                   </span>
                   <strong style={{ color: '#ffe19c' }}>
                     {afterEvo?.name}（{EVO_STAGE_LABELS[evoCeremony.toStage]}）
