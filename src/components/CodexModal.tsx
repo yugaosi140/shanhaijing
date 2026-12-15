@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { getArtifactArtUrl, getBeastArtUrl } from '../assets/artManifest';
 import { getRuneSetArtUrl } from '../assets/brandArtPack';
 import { guofengAudio } from '../audio';
@@ -75,15 +75,32 @@ function computeQuestProgress(state: GameState, metric: QuestMetric): number {
 }
 
 const CODEX_PREVIEW_LABELS: Record<EvolutionStage, string> = {
-  0: '初生',
-  1: '觉醒',
-  2: '化形',
-  3: '洪荒真身',
+  0: EVO_STAGE_LABELS[0],
+  1: EVO_STAGE_LABELS[1],
+  2: EVO_STAGE_LABELS[2],
+  3: EVO_STAGE_LABELS[3],
 };
 
 export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
-  const { state, claimQuest, claimAllQuests, setActiveTab } = useGameStore();
-  const [subTab, setSubTab] = useState<CodexSubTab>('codex');
+  const {
+    state,
+    claimQuest,
+    claimAllQuests,
+    setActiveTab,
+    openBeastInRoster,
+    requestedCodexSubTab,
+    clearRequestedCodexSubTab,
+  } = useGameStore();
+  const [subTab, setSubTab] = useState<CodexSubTab>(
+    () => requestedCodexSubTab ?? 'codex'
+  );
+
+  useEffect(() => {
+    if (requestedCodexSubTab) {
+      setSubTab(requestedCodexSubTab);
+      clearRequestedCodexSubTab();
+    }
+  }, [requestedCodexSubTab, clearRequestedCodexSubTab]);
   const [factionFilter, setFactionFilter] = useState<'ALL' | Faction>('ALL');
   const [ownedFilter, setOwnedFilter] = useState<'ALL' | 'owned' | 'locked'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -998,9 +1015,15 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
             </div>
 
             {(() => {
-              const isOwnedInBag = state.beasts.some(
-                (b) => b.templateId === inspectBeast.id
-              );
+              const ownedMatches = state.beasts
+                .filter((b) => b.templateId === inspectBeast.id)
+                .sort((a, b) => {
+                  if (b.level !== a.level) return b.level - a.level;
+                  if (b.stars !== a.stars) return b.stars - a.stars;
+                  return b.evolution - a.evolution;
+                });
+              const bestOwned = ownedMatches[0];
+              const isOwnedInBag = Boolean(bestOwned);
               return (
                 <div
                   style={{
@@ -1011,7 +1034,7 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                     borderTop: '1px solid rgba(230, 194, 120, 0.18)',
                   }}
                 >
-                  {isOwnedInBag ? (
+                  {isOwnedInBag && bestOwned ? (
                     <button
                       type="button"
                       className="gf-btn gf-btn-jade"
@@ -1020,7 +1043,7 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
                       onClick={() => {
                         guofengAudio.playClick();
                         setInspectBeast(null);
-                        setActiveTab('beasts');
+                        openBeastInRoster(bestOwned.uid);
                       }}
                     >
                       <NavBeastsIcon size={14} active />

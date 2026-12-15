@@ -734,6 +734,7 @@ export function simulateBattle(
           targetUid: ally.uid,
           amount: shieldAmt,
           targetShieldAfter: ally.shield,
+          fromTeamAura: true,
         });
       }
     }
@@ -777,6 +778,7 @@ export function simulateBattle(
           amount: healAmt,
           targetHpAfter: ally.hp,
           targetMaxHp: ally.maxHp,
+          fromTeamAura: true,
         });
       }
     }

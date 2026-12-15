@@ -33,7 +33,11 @@ import {
   saveFormationPresetAction,
   setBeastSkinAction,
 } from './batchActions';
-import { recoverLatestBackup, saveRollingBackup } from './saveManager';
+import {
+  SAVE_BACKUP_KEYS,
+  recoverLatestBackup,
+  saveRollingBackup,
+} from './saveManager';
 import {
   SAVE_STORAGE_KEY,
   applyDailyResetIfNeeded,
@@ -172,6 +176,7 @@ export interface GameStoreContextValue {
     upgradedSteps: number;
     spentStones: number;
     spentExp: number;
+    lowestDeployedLevel: number | null;
   };
   batchDevourLowRarity: (
     targetUid: string,
@@ -187,7 +192,14 @@ export interface GameStoreContextValue {
   setBeastSkin: (uid: string, skin: BeastSkin) => boolean;
   saveFormationPreset: (presetId: FormationPresetId, name?: string) => void;
   loadFormationPreset: (presetId: FormationPresetId) => boolean;
+  createSaveBackup: () => boolean;
   recoverLatestSaveBackup: () => boolean;
+  focusedBeastUid: string | null;
+  openBeastInRoster: (uid: string) => void;
+  clearFocusedBeast: () => void;
+  requestedCodexSubTab: 'codex' | 'quests' | null;
+  openCodexSubTab: (subTab: 'codex' | 'quests') => void;
+  clearRequestedCodexSubTab: () => void;
 }
 
 const GameStoreContext = createContext<GameStoreContextValue | null>(null);
@@ -199,9 +211,18 @@ function loadPersistedState(): GameState {
   try {
     const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
     if (!raw) return createInitialState();
-    return sanitizeLoadedState(JSON.parse(raw));
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      !Array.isArray((parsed as Partial<GameState>).beasts) ||
+      (parsed as Partial<GameState>).beasts!.length === 0
+    ) {
+      return recoverLatestBackup() ?? createInitialState();
+    }
+    return sanitizeLoadedState(parsed);
   } catch {
-    return createInitialState();
+    return recoverLatestBackup() ?? createInitialState();
   }
 }
 
@@ -211,6 +232,28 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
   const [state, setState] = useState<GameState>(loadPersistedState);
   const stateRef = useRef<GameState>(state);
   stateRef.current = state;
+  const lastAutoBackupAtRef = useRef<number>(0);
+  const [focusedBeastUid, setFocusedBeastUid] = useState<string | null>(null);
+  const [requestedCodexSubTab, setRequestedCodexSubTab] = useState<
+    'codex' | 'quests' | null
+  >(null);
+
+  const maybeAutoBackup = useCallback((snapshot: GameState) => {
+    const now = Date.now();
+    let hasBackup1 = false;
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        hasBackup1 = Boolean(window.localStorage.getItem(SAVE_BACKUP_KEYS[0]));
+      }
+    } catch {
+      return;
+    }
+    if (!hasBackup1 || now - lastAutoBackupAtRef.current >= 30000) {
+      if (saveRollingBackup(snapshot)) {
+        lastAutoBackupAtRef.current = now;
+      }
+    }
+  }, []);
 
   useEffect(() => {
     guofengAudio.setSettings(state.audio);
@@ -287,13 +330,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
       const outcome = summonBeastsAction(stateRef.current, count);
       if (!outcome) return null;
       applyMutation(() => outcome.nextState);
+      maybeAutoBackup(outcome.nextState);
       return {
         beasts: outcome.beasts,
         newTemplateIds: outcome.newTemplateIds,
         isPityTriggered: outcome.isPityTriggered,
       };
     },
-    [applyMutation]
+    [applyMutation, maybeAutoBackup]
   );
 
   const buyEggs = useCallback(
@@ -430,9 +474,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
         contextId
       );
       applyMutation(() => nextState);
+      maybeAutoBackup(nextState);
       return reward;
     },
-    [applyMutation]
+    [applyMutation, maybeAutoBackup]
   );
 
   const claimQuest = useCallback(
@@ -480,11 +525,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
     const outcome = forgeArtifactAction(stateRef.current);
     if (!outcome) return null;
     applyMutation(() => outcome.nextState);
+    maybeAutoBackup(outcome.nextState);
     return {
       artifactId: outcome.artifactId,
       isNew: outcome.isNew,
     };
-  }, [applyMutation]);
+  }, [applyMutation, maybeAutoBackup]);
 
   const startSecretRealm = useCallback(
     (difficulty: SecretRealmDifficulty = 'normal') => {
@@ -530,11 +576,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
     const outcome = claimDailyCheckInAction(stateRef.current);
     if (!outcome) return null;
     applyMutation(() => outcome.nextState);
+    maybeAutoBackup(outcome.nextState);
     return {
       day: outcome.day,
       rewardText: outcome.rewardText,
     };
-  }, [applyMutation]);
+  }, [applyMutation, maybeAutoBackup]);
 
   const exportSaveCode = useCallback(() => {
     return exportSaveCodeAction(stateRef.current);
@@ -726,6 +773,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
         upgradedSteps: outcome.upgradedSteps,
         spentStones: outcome.spentStones,
         spentExp: outcome.spentExp,
+        lowestDeployedLevel: outcome.lowestDeployedLevel,
       };
     },
     [applyMutation]
@@ -783,12 +831,44 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
     [applyMutation]
   );
 
+  const createSaveBackup = useCallback(() => {
+    const ok = saveRollingBackup(stateRef.current);
+    if (ok) {
+      lastAutoBackupAtRef.current = Date.now();
+    }
+    return ok;
+  }, []);
+
   const recoverLatestSaveBackup = useCallback(() => {
     const recovered = recoverLatestBackup();
     if (!recovered) return false;
     applyMutation(() => recovered);
     return true;
   }, [applyMutation]);
+
+  const openBeastInRoster = useCallback(
+    (uid: string) => {
+      setFocusedBeastUid(uid);
+      applyMutation((prev) => ({ ...prev, activeTab: 'beasts' }));
+    },
+    [applyMutation]
+  );
+
+  const clearFocusedBeast = useCallback(() => {
+    setFocusedBeastUid(null);
+  }, []);
+
+  const openCodexSubTab = useCallback(
+    (subTab: 'codex' | 'quests') => {
+      setRequestedCodexSubTab(subTab);
+      applyMutation((prev) => ({ ...prev, activeTab: 'codex' }));
+    },
+    [applyMutation]
+  );
+
+  const clearRequestedCodexSubTab = useCallback(() => {
+    setRequestedCodexSubTab(null);
+  }, []);
 
   return React.createElement(
     GameStoreContext.Provider,
@@ -844,7 +924,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
         setBeastSkin,
         saveFormationPreset,
         loadFormationPreset,
+        createSaveBackup,
         recoverLatestSaveBackup,
+        focusedBeastUid,
+        openBeastInRoster,
+        clearFocusedBeast,
+        requestedCodexSubTab,
+        openCodexSubTab,
+        clearRequestedCodexSubTab,
       },
     },
     children

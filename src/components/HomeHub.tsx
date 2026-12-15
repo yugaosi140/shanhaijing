@@ -19,6 +19,8 @@ import {
 } from '../engine';
 import {
   DAILY_CHECKIN_REWARDS,
+  getActiveStance,
+  getEquippedArtifactParam,
   getQuestProgress,
   getTodayDateString,
 } from '../state/gameActions';
@@ -113,7 +115,10 @@ export const HomeHub: React.FC<ScreenProps> = ({
     claimDailyCheckIn,
     exportSaveCode,
     importSaveCode,
+    createSaveBackup,
     recoverLatestSaveBackup,
+    openBeastInRoster,
+    openCodexSubTab,
     claimFastIdle,
     praySect,
     upgradeSectTech,
@@ -132,6 +137,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
   const [scrollModalOpen, setScrollModalOpen] = useState(false);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [saveCodeInput, setSaveCodeInput] = useState('');
+  const [backupRefreshTick, setBackupRefreshTick] = useState(0);
   const [leaderArtFailed, setLeaderArtFailed] = useState(false);
   const [audioDrawerOpen, setAudioDrawerOpen] = useState(false);
   const [audioDiag, setAudioDiag] = useState<AudioDiagnostics>(() =>
@@ -154,7 +160,12 @@ export const HomeHub: React.FC<ScreenProps> = ({
       setPendingIdle(getPendingIdleRewards());
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [getPendingIdleRewards, state.lastIdleClaimAt, state.currentStageIndex]);
+  }, [
+    getPendingIdleRewards,
+    state.lastIdleClaimAt,
+    state.currentStageIndex,
+    state.sectTech.idleLv,
+  ]);
 
   const elapsedSecondsTotal = Math.max(
     0,
@@ -189,16 +200,41 @@ export const HomeHub: React.FC<ScreenProps> = ({
   );
   const starterDoneCount = starterSteps.filter((s) => s.done).length;
 
-  const deployedBeasts = useMemo(() => {
+  const deployedEntries = useMemo(() => {
     const map = new Map(state.beasts.map((b) => [b.uid, b]));
-    const list: OwnedBeast[] = [];
-    for (const uid of state.formation) {
-      if (!uid) continue;
+    const list: { beast: OwnedBeast; slotIndex: number }[] = [];
+    state.formation.forEach((uid, slotIndex) => {
+      if (!uid) return;
       const found = map.get(uid);
-      if (found) list.push(found);
+      if (found) list.push({ beast: found, slotIndex });
+    });
+    if (list.length === 0 && state.beasts.length > 0) {
+      list.push({ beast: state.beasts[0], slotIndex: 0 });
     }
     return list;
   }, [state.beasts, state.formation]);
+
+  const deployedBeasts = useMemo(
+    () => deployedEntries.map((entry) => entry.beast),
+    [deployedEntries]
+  );
+
+  const allySlotIndices = useMemo(
+    () => deployedEntries.map((entry) => entry.slotIndex),
+    [deployedEntries]
+  );
+
+  const equippedArtifact = useMemo(
+    () => getEquippedArtifactParam(state),
+    [state]
+  );
+
+  const activeStance = useMemo(() => getActiveStance(state), [state]);
+
+  const activeBonds = useMemo(
+    () => getActiveBonds(deployedBeasts),
+    [deployedBeasts]
+  );
 
   const leaderBeast = useMemo(() => {
     const slot0Uid = state.formation[0];
@@ -228,20 +264,37 @@ export const HomeHub: React.FC<ScreenProps> = ({
     setLeaderArtFailed(false);
   }, [leaderTemplate?.id]);
 
+  const leaderSlotIndex = useMemo(() => {
+    if (!leaderBeast) return -1;
+    const found = deployedEntries.find((e) => e.beast.uid === leaderBeast.uid);
+    return found ? found.slotIndex : -1;
+  }, [deployedEntries, leaderBeast]);
+
   const leaderStats = useMemo(() => {
     if (!leaderBeast) return null;
+    const inForm = leaderSlotIndex >= 0;
     return computeBeastStats(
       leaderBeast,
       state.codexUnlocked.length,
+      inForm ? activeBonds : undefined,
+      equippedArtifact,
       undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
+      inForm ? activeStance : undefined,
+      inForm ? leaderSlotIndex : undefined,
       getBeastEquippedRunes(leaderBeast.uid, state.runes, state.equippedRunes),
       state.sectTech
     );
-  }, [leaderBeast, state.codexUnlocked.length, state.runes, state.equippedRunes, state.sectTech]);
+  }, [
+    leaderBeast,
+    leaderSlotIndex,
+    activeBonds,
+    equippedArtifact,
+    activeStance,
+    state.codexUnlocked.length,
+    state.runes,
+    state.equippedRunes,
+    state.sectTech,
+  ]);
 
   const leaderSkin: BeastSkin = leaderBeast?.skin ?? 'classic';
   const leaderAiUrl =
@@ -267,24 +320,23 @@ export const HomeHub: React.FC<ScreenProps> = ({
       computeTeamPower(
         deployedBeasts,
         state.codexUnlocked.length,
+        equippedArtifact,
         undefined,
-        undefined,
-        undefined,
+        activeStance,
         { runes: state.runes, equippedRunes: state.equippedRunes },
-        state.sectTech
+        state.sectTech,
+        allySlotIndices
       ),
     [
       deployedBeasts,
       state.codexUnlocked.length,
+      equippedArtifact,
+      activeStance,
       state.runes,
       state.equippedRunes,
       state.sectTech,
+      allySlotIndices,
     ]
-  );
-
-  const activeBonds = useMemo(
-    () => getActiveBonds(deployedBeasts),
-    [deployedBeasts]
   );
 
   const questSummary = useMemo(() => {
@@ -430,6 +482,18 @@ export const HomeHub: React.FC<ScreenProps> = ({
     }
   };
 
+  const handleCreateBackup = () => {
+    const ok = createSaveBackup();
+    if (!ok) {
+      guofengAudio.playClick();
+      onNotify?.('本地快照写入失败，请检查浏览器存储权限');
+      return;
+    }
+    setBackupRefreshTick((v) => v + 1);
+    guofengAudio.playReward();
+    onNotify?.('已创建本地滚动快照备份！');
+  };
+
   const handleRecoverBackup = () => {
     const ok = recoverLatestSaveBackup();
     if (!ok) {
@@ -437,9 +501,10 @@ export const HomeHub: React.FC<ScreenProps> = ({
       onNotify?.('当前暂无可用的本地滚动备份');
       return;
     }
+    setSaveCodeInput(exportSaveCode());
+    setBackupRefreshTick((v) => v + 1);
     guofengAudio.playReward();
     onNotify?.('已成功从本地最近滚动备份恢复存档！');
-    setSaveModalOpen(false);
   };
 
   const handleImportSave = () => {
@@ -575,8 +640,21 @@ export const HomeHub: React.FC<ScreenProps> = ({
   const batchRec = useMemo(() => getBatchRecommendations(state), [state]);
   const saveDiag = useMemo(
     () => (saveModalOpen ? getSaveDiagnostics(state) : null),
-    [saveModalOpen, state]
+    [saveModalOpen, state, backupRefreshTick]
   );
+
+  const hasUnrunedDeployed = useMemo(() => {
+    if (state.runes.length === 0) return false;
+    const usedCount = Object.values(state.equippedRunes).reduce(
+      (sum, slots) => sum + (slots ? Object.keys(slots).length : 0),
+      0
+    );
+    if (usedCount >= state.runes.length) return false;
+    return deployedBeasts.some((b) => {
+      const slots = state.equippedRunes[b.uid];
+      return !slots || Object.keys(slots).length < 4;
+    });
+  }, [deployedBeasts, state.equippedRunes, state.runes.length]);
 
   const stewardAction = useMemo(() => {
     if (pendingIdle.minutes >= 480) {
@@ -585,6 +663,16 @@ export const HomeHub: React.FC<ScreenProps> = ({
         cta: '一键收取',
         onClick: () => {
           handleClaimIdle();
+        },
+      };
+    }
+    if (hasUnrunedDeployed) {
+      return {
+        label: '出战异兽尚有空符印位，建议先一键穿戴符印',
+        cta: '去配印',
+        onClick: () => {
+          guofengAudio.playTabSwitch();
+          setActiveTab('beasts');
         },
       };
     }
@@ -613,6 +701,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
   }, [
     pendingIdle.minutes,
     idleMinutesDisplay,
+    hasUnrunedDeployed,
     batchRec.salvageableRRunesCount,
     batchRec.salvageableSRRunesCount,
     batchRec.canQuickUpgradeFormation,
@@ -680,7 +769,8 @@ export const HomeHub: React.FC<ScreenProps> = ({
             data-testid="btn-leader-portrait"
             onClick={() => {
               guofengAudio.playClick();
-              setActiveTab('beasts');
+              if (leaderBeast) openBeastInRoster(leaderBeast.uid);
+              else setActiveTab('beasts');
             }}
             title="前往异兽录培养主将"
           >
@@ -807,7 +897,8 @@ export const HomeHub: React.FC<ScreenProps> = ({
                   className="gf-btn gf-btn-sm gf-btn-gold"
                   onClick={() => {
                     guofengAudio.playClick();
-                    setActiveTab('beasts');
+                    if (leaderBeast) openBeastInRoster(leaderBeast.uid);
+                    else setActiveTab('beasts');
                   }}
                 >
                   培养
@@ -826,7 +917,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
           style={{ position: 'relative' }}
           onClick={() => {
             guofengAudio.playClick();
-            setActiveTab('codex');
+            openCodexSubTab('quests');
           }}
         >
           <span className="gf-muted" style={{ fontSize: 10 }}>今日仙缘</span>
@@ -957,8 +1048,23 @@ export const HomeHub: React.FC<ScreenProps> = ({
               已累积 {idleMinutesDisplay} 分 {idleSecondsDisplay} 秒 · 灵石+{pendingIdle.spiritStones} · 修为+{pendingIdle.beastExp}
             </div>
             <div style={{ fontSize: 10, color: 'var(--ink-jade-bright)' }}>
-              产出速率：{currentStage?.idlePerMin.spiritStones ?? 20}灵石/分 ·{' '}
-              {currentStage?.idlePerMin.beastExp ?? 15}修为/分
+              {(() => {
+                const idleMult = 1 + (state.sectTech?.idleLv ?? 0) * 0.08;
+                const stonesPerMin = Math.round(
+                  (currentStage?.idlePerMin.spiritStones ?? 20) * idleMult
+                );
+                const expPerMin = Math.round(
+                  (currentStage?.idlePerMin.beastExp ?? 15) * idleMult
+                );
+                return (
+                  <>
+                    产出速率：{stonesPerMin}灵石/分 · {expPerMin}修为/分
+                    {(state.sectTech?.idleLv ?? 0) > 0
+                      ? `（仙盟+${(state.sectTech?.idleLv ?? 0) * 8}%）`
+                      : ''}
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -1563,6 +1669,17 @@ export const HomeHub: React.FC<ScreenProps> = ({
               <button
                 type="button"
                 className="gf-btn gf-btn-sm gf-btn-ghost"
+                data-testid="btn-create-backup"
+                onClick={handleCreateBackup}
+              >
+                <SaveJadeIcon size={13} />
+                创建本地快照
+              </button>
+
+              <button
+                type="button"
+                className="gf-btn gf-btn-sm gf-btn-ghost"
+                style={{ gridColumn: 'span 2' }}
                 data-testid="btn-recover-backup"
                 onClick={handleRecoverBackup}
               >

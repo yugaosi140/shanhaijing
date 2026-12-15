@@ -145,8 +145,10 @@ export function analyzeBattle(snapshot: BattleSnapshot): BattleAnalyticsReport {
       case 'heal': {
         currentRound = ev.round;
         totalHealing += ev.amount;
-        const src = units[ev.sourceUid];
-        if (src) src.healingDone += ev.amount;
+        if (!ev.fromTeamAura) {
+          const src = units[ev.sourceUid];
+          if (src) src.healingDone += ev.amount;
+        }
         if (liveHp[ev.targetUid]) {
           liveHp[ev.targetUid].hp = ev.targetHpAfter;
         }
@@ -156,8 +158,10 @@ export function analyzeBattle(snapshot: BattleSnapshot): BattleAnalyticsReport {
       case 'shield': {
         currentRound = ev.round;
         totalShields += ev.amount;
-        const src = units[ev.sourceUid];
-        if (src) src.shieldGranted += ev.amount;
+        if (!ev.fromTeamAura) {
+          const src = units[ev.sourceUid];
+          if (src) src.shieldGranted += ev.amount;
+        }
         addImpact(ev.round, Math.round(ev.amount * 0.5));
         break;
       }
@@ -292,8 +296,12 @@ export function generateBattleHighlights(snapshot: BattleSnapshot): string[] {
 
   if (report.mvpAllyUid && report.units[report.mvpAllyUid]) {
     const mvp = report.units[report.mvpAllyUid];
-    const parts: string[] = [`输出 ${mvp.damageDealt.toLocaleString()}`];
+    const parts: string[] = [];
+    if (mvp.damageDealt > 0 || (mvp.healingDone === 0 && mvp.shieldGranted === 0)) {
+      parts.push(`输出 ${mvp.damageDealt.toLocaleString()}`);
+    }
     if (mvp.healingDone > 0) parts.push(`治疗 ${mvp.healingDone.toLocaleString()}`);
+    if (mvp.shieldGranted > 0) parts.push(`护盾 ${mvp.shieldGranted.toLocaleString()}`);
     if (mvp.kills > 0) parts.push(`斩获 ${mvp.kills} 击杀`);
     highlights.push(`本战柱石「${mvp.name}」表现冠绝全军（${parts.join('、')}）。`);
   }

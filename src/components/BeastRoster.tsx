@@ -162,13 +162,21 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
     autoEquipRunes,
     forgeRune,
     batchSalvageRunes,
+    focusedBeastUid,
+    clearFocusedBeast,
   } = useGameStore();
 
   const [rarityFilter, setRarityFilter] = useState<'ALL' | Rarity>('ALL');
   const [factionFilter, setFactionFilter] = useState<'ALL' | Faction>('ALL');
   const [sortBy, setSortBy] = useState<RosterSortKey>('power');
   const [selectedUid, setSelectedUid] = useState<string>(
-    () => state.formation.find(Boolean) ?? state.beasts[0]?.uid ?? ''
+    () =>
+      (focusedBeastUid && state.beasts.some((b) => b.uid === focusedBeastUid)
+        ? focusedBeastUid
+        : null) ??
+      state.formation.find(Boolean) ??
+      state.beasts[0]?.uid ??
+      ''
   );
   const [devourMode, setDevourMode] = useState(false);
   const [fodderUids, setFodderUids] = useState<string[]>([]);
@@ -176,6 +184,19 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
   const [evoCeremony, setEvoCeremony] = useState<EvolutionCeremony | null>(
     null
   );
+
+  useEffect(() => {
+    if (focusedBeastUid && state.beasts.some((b) => b.uid === focusedBeastUid)) {
+      setSelectedUid(focusedBeastUid);
+      setRarityFilter('ALL');
+      setFactionFilter('ALL');
+      setDevourMode(false);
+      setFodderUids([]);
+      clearFocusedBeast();
+    } else if (focusedBeastUid) {
+      clearFocusedBeast();
+    }
+  }, [focusedBeastUid, state.beasts, clearFocusedBeast]);
 
   useEffect(() => {
     if (!state.beasts.some((b) => b.uid === selectedUid)) {

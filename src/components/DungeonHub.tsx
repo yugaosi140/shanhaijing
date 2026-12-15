@@ -621,8 +621,23 @@ export const DungeonHub: React.FC<ScreenProps> = ({
                     当前进度：{currentStage.chapterName} · {currentStage.name}
                   </div>
                   <div className="gf-muted">
-                    挂机效率：{currentStage.idlePerMin.spiritStones}灵石/分 ·{' '}
-                    {currentStage.idlePerMin.beastExp}修为/分
+                    {(() => {
+                      const idleMult = 1 + (state.sectTech?.idleLv ?? 0) * 0.08;
+                      const stonesPerMin = Math.round(
+                        currentStage.idlePerMin.spiritStones * idleMult
+                      );
+                      const expPerMin = Math.round(
+                        currentStage.idlePerMin.beastExp * idleMult
+                      );
+                      return (
+                        <>
+                          挂机效率：{stonesPerMin}灵石/分 · {expPerMin}修为/分
+                          {(state.sectTech?.idleLv ?? 0) > 0
+                            ? `（仙盟+${(state.sectTech?.idleLv ?? 0) * 8}%）`
+                            : ''}
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
                 <button

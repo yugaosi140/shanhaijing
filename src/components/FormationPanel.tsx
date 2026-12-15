@@ -113,9 +113,22 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
     [state.formation, beastByUid]
   );
 
+  const deployedEntries = useMemo(() => {
+    const entries: { beast: OwnedBeast; slotIndex: number }[] = [];
+    slotBeasts.forEach((b, slotIndex) => {
+      if (b) entries.push({ beast: b, slotIndex });
+    });
+    return entries;
+  }, [slotBeasts]);
+
   const deployedBeasts = useMemo(
-    () => slotBeasts.filter((b): b is OwnedBeast => b !== null),
-    [slotBeasts]
+    () => deployedEntries.map((e) => e.beast),
+    [deployedEntries]
+  );
+
+  const allySlotIndices = useMemo(
+    () => deployedEntries.map((e) => e.slotIndex),
+    [deployedEntries]
   );
 
   const deployedUidSet = useMemo(
@@ -172,7 +185,8 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
         undefined,
         activeStance,
         { runes: state.runes, equippedRunes: state.equippedRunes },
-        state.sectTech
+        state.sectTech,
+        allySlotIndices
       ),
     [
       deployedBeasts,
@@ -182,6 +196,7 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
       state.runes,
       state.equippedRunes,
       state.sectTech,
+      allySlotIndices,
     ]
   );
 
@@ -260,11 +275,7 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
       return;
     }
     guofengAudio.playLevelUp();
-    const nextMinLv = getBatchRecommendations({
-      ...state,
-      spiritStones: Math.max(0, state.spiritStones - res.spentStones),
-      beastExpPool: Math.max(0, state.beastExpPool - res.spentExp),
-    }).lowestDeployedLevel;
+    const nextMinLv = res.lowestDeployedLevel;
     onNotify?.(
       `均衡升级完成：共提升 ${res.upgradedSteps} 级（消耗 ${res.spentStones} 灵石/${res.spentExp} 修为${
         nextMinLv !== null ? ` · 最低Lv.${nextMinLv}` : ''

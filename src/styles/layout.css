@@ -270,9 +270,10 @@
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: linear-gradient(145deg, #ff5d52, #b9241c);
+  background: radial-gradient(circle at 35% 35%, #ff9d94 0%, #ef4438 65%, #991812 100%);
   border: 1px solid rgba(255, 228, 174, 0.9);
   box-shadow: 0 0 6px rgba(255, 93, 82, 0.8);
+  animation: redDotBreathe 1.8s ease-in-out infinite;
   pointer-events: none;
 }
 
@@ -288,19 +289,7 @@
   line-height: 12px;
   color: #fff8ea;
   text-align: center;
-}
-
-.nav-red-dot {
-  position: absolute;
-  top: 4px;
-  right: 12px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #ff9d94 0%, #ef4438 65%, #991812 100%);
-  border: 1px solid #ffe4c4;
-  animation: redDotBreathe 1.8s ease-in-out infinite;
-  pointer-events: none;
+  background: linear-gradient(145deg, #ff5d52, #b9241c);
 }
 
 .btn-red-dot {

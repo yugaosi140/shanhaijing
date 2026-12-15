@@ -96,6 +96,7 @@ const GameShell: React.FC = () => {
   );
   const activeBattleRef = useRef<ActiveBattleSession | null>(null);
   activeBattleRef.current = activeBattle;
+  const battleResolvedRef = useRef(false);
   const pendingBattleToastRef = useRef<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastSeqRef = useRef(1);
@@ -269,6 +270,7 @@ const GameShell: React.FC = () => {
 
       setToasts([]);
       pendingBattleToastRef.current = null;
+      battleResolvedRef.current = false;
       setActiveBattle({
         mode: config.mode,
         stage,
@@ -298,35 +300,37 @@ const GameShell: React.FC = () => {
 
   const handleBattleComplete = useCallback(
     (snapshot: BattleSnapshot) => {
-      setActiveBattle((prev) => {
-        if (!prev || prev.resolved) return prev;
-        const reward = resolveBattleResult(
-          prev.mode,
-          snapshot,
-          prev.stage,
-          prev.mode === 'arena' ? prev.arenaRivalId : prev.realmNodeId
-        );
-        const parts: string[] = [];
-        if (reward.spiritStones > 0) parts.push(`灵石+${reward.spiritStones}`);
-        if (reward.beastExp > 0) parts.push(`修为+${reward.beastExp}`);
-        if (reward.artifactEssence) parts.push(`灵萃+${reward.artifactEssence}`);
-        if (reward.arenaMedals) parts.push(`演武勋章+${reward.arenaMedals}`);
-        if (reward.jade) parts.push(`仙玉+${reward.jade}`);
-        if (reward.eggs) parts.push(`异兽蛋+${reward.eggs}`);
-        if (reward.droppedRune) parts.push(`符印+1`);
+      const current = activeBattleRef.current;
+      if (!current || current.resolved || battleResolvedRef.current) return;
+      battleResolvedRef.current = true;
 
-        if (snapshot.winner === 'ally') {
-          pendingBattleToastRef.current =
-            parts.length > 0
-              ? `凯旋而归！获得 ${parts.join(' · ')}`
-              : '凯旋而归！';
-        } else if (prev.mode === 'boss') {
-          pendingBattleToastRef.current = `造成 ${snapshot.totalDamageDealt.toLocaleString('zh-CN')} 伤害，获得 ${parts.join(' · ')}`;
-        } else {
-          pendingBattleToastRef.current = '惜败退阵，提升异兽战力后再战！';
-        }
-        return { ...prev, resolved: true };
-      });
+      const reward = resolveBattleResult(
+        current.mode,
+        snapshot,
+        current.stage,
+        current.mode === 'arena' ? current.arenaRivalId : current.realmNodeId
+      );
+      const parts: string[] = [];
+      if (reward.spiritStones > 0) parts.push(`灵石+${reward.spiritStones}`);
+      if (reward.beastExp > 0) parts.push(`修为+${reward.beastExp}`);
+      if (reward.artifactEssence) parts.push(`灵萃+${reward.artifactEssence}`);
+      if (reward.arenaMedals) parts.push(`演武勋章+${reward.arenaMedals}`);
+      if (reward.jade) parts.push(`仙玉+${reward.jade}`);
+      if (reward.eggs) parts.push(`异兽蛋+${reward.eggs}`);
+      if (reward.droppedRune) parts.push(`符印+1`);
+
+      if (snapshot.winner === 'ally') {
+        pendingBattleToastRef.current =
+          parts.length > 0
+            ? `凯旋而归！获得 ${parts.join(' · ')}`
+            : '凯旋而归！';
+      } else if (current.mode === 'boss') {
+        pendingBattleToastRef.current = `造成 ${snapshot.totalDamageDealt.toLocaleString('zh-CN')} 伤害，获得 ${parts.join(' · ')}`;
+      } else {
+        pendingBattleToastRef.current = '惜败退阵，提升异兽战力后再战！';
+      }
+
+      setActiveBattle((prev) => (prev ? { ...prev, resolved: true } : prev));
     },
     [resolveBattleResult]
   );

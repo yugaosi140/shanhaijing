@@ -246,6 +246,7 @@ export type BattleEvent =
       amount: number;
       targetHpAfter: number;
       targetMaxHp: number;
+      fromTeamAura?: boolean;
     }
   | {
       type: 'shield';
@@ -254,6 +255,7 @@ export type BattleEvent =
       targetUid: string;
       amount: number;
       targetShieldAfter: number;
+      fromTeamAura?: boolean;
     }
   | {
       type: 'status';

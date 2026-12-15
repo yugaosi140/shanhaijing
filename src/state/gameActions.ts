@@ -15,6 +15,7 @@ import {
   getSecretRealmStage,
 } from '../data';
 import {
+  analyzeBattle,
   calculateDevourResult,
   calculateRebirthRefund,
   computeBeastStats,
@@ -1426,25 +1427,11 @@ function buildBattleHistoryEntry(
   stageName: string,
   now = Date.now()
 ): BattleHistoryEntry {
-  const dmgByAllyUid = new Map<string, number>();
-  const allySet = new Set(snapshot.initialAllies.map((a) => a.uid));
-  for (const ev of snapshot.events) {
-    if (ev.type === 'damage' && allySet.has(ev.sourceUid)) {
-      dmgByAllyUid.set(
-        ev.sourceUid,
-        (dmgByAllyUid.get(ev.sourceUid) ?? 0) + ev.amount
-      );
-    }
-  }
-  let mvpAlly = snapshot.initialAllies[0];
-  let bestDmg = -1;
-  for (const ally of snapshot.initialAllies) {
-    const d = dmgByAllyUid.get(ally.uid) ?? 0;
-    if (d > bestDmg) {
-      bestDmg = d;
-      mvpAlly = ally;
-    }
-  }
+  const report = analyzeBattle(snapshot);
+  const mvpAlly =
+    (report.mvpAllyUid
+      ? snapshot.initialAllies.find((a) => a.uid === report.mvpAllyUid)
+      : undefined) ?? snapshot.initialAllies[0];
 
   return {
     id: createUid('battle', now),

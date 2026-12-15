@@ -118,14 +118,39 @@ export function quickUpgradeFormationAction(
   upgradedSteps: number;
   spentStones: number;
   spentExp: number;
+  lowestDeployedLevel: number | null;
 } {
+  const computeMinDeployedLevel = (s: GameState): number | null => {
+    const map = new Map(s.beasts.map((b) => [b.uid, b]));
+    let minLv: number | null = null;
+    for (const uid of s.formation) {
+      if (!uid) continue;
+      const b = map.get(uid);
+      if (!b) continue;
+      if (minLv === null || b.level < minLv) minLv = b.level;
+    }
+    return minLv;
+  };
+
   if (!Number.isFinite(maxSteps) || maxSteps <= 0) {
-    return { nextState: state, upgradedSteps: 0, spentStones: 0, spentExp: 0 };
+    return {
+      nextState: state,
+      upgradedSteps: 0,
+      spentStones: 0,
+      spentExp: 0,
+      lowestDeployedLevel: computeMinDeployedLevel(state),
+    };
   }
   const limit = Math.min(200, Math.floor(maxSteps));
   const deployedUids = state.formation.filter((u): u is string => Boolean(u));
   if (deployedUids.length === 0) {
-    return { nextState: state, upgradedSteps: 0, spentStones: 0, spentExp: 0 };
+    return {
+      nextState: state,
+      upgradedSteps: 0,
+      spentStones: 0,
+      spentExp: 0,
+      lowestDeployedLevel: null,
+    };
   }
 
   let curr = state;
@@ -161,6 +186,7 @@ export function quickUpgradeFormationAction(
     upgradedSteps,
     spentStones,
     spentExp,
+    lowestDeployedLevel: computeMinDeployedLevel(curr),
   };
 }
 
