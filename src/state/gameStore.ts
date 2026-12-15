@@ -300,7 +300,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityChange);
     }
+    const midnightTimer = window.setInterval(checkDailyReset, 60_000);
     return () => {
+      window.clearInterval(midnightTimer);
       window.removeEventListener('focus', checkDailyReset);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);

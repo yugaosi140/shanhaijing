@@ -442,7 +442,7 @@ async function main() {
         if (i > 1) {
           const prevSweep = page.locator(`[data-testid="btn-sweep-ch1_s${i - 1}"]`);
           if ((await prevSweep.count()) > 0) {
-            for (let sw = 0; sw < 12; sw++) {
+            for (let sw = 0; sw < 50; sw++) {
               await prevSweep.dispatchEvent('click');
             }
             await page.waitForTimeout(80);
@@ -452,9 +452,9 @@ async function main() {
         await page.waitForSelector('[data-testid="screen-formation"]');
         await page.click('[data-testid="btn-auto-formation"]');
         await page.waitForTimeout(50);
-        for (let up = 0; up < 8; up++) {
+        for (let up = 0; up < 12; up++) {
           await page.click('[data-testid="btn-quick-upgrade-formation"]');
-          await page.waitForTimeout(30);
+          await page.waitForTimeout(25);
         }
         await page.click('[data-testid="tab-dungeon"]');
         await page.waitForSelector('[data-testid="screen-dungeon"]');

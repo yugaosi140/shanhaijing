@@ -45,9 +45,11 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
   const [ratesOpen, setRatesOpen] = useState(false);
   const [eggImgFailed, setEggImgFailed] = useState(false);
   const timerRef = useRef<number | null>(null);
+  const shakingRef = useRef(false);
 
   useEffect(() => {
     return () => {
+      shakingRef.current = false;
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
       }
@@ -55,7 +57,7 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
   }, []);
 
   const handleSummon = (count: 1 | 10) => {
-    if (isRitualShaking) return;
+    if (shakingRef.current || isRitualShaking) return;
     if (state.eggs < count) {
       guofengAudio.playClick();
       setBuyModalOpen(true);
@@ -70,6 +72,7 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
     }
 
     guofengAudio.playEggShake();
+    shakingRef.current = true;
     setIsRitualShaking(true);
     setReveal(null);
 
@@ -78,6 +81,7 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
     }
 
     timerRef.current = window.setTimeout(() => {
+      shakingRef.current = false;
       setIsRitualShaking(false);
       setReveal(outcome);
 

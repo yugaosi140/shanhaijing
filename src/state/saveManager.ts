@@ -119,7 +119,7 @@ export function saveRollingBackup(state: GameState): boolean {
   try {
     const serialized = JSON.stringify(state);
     const prevLatest = storage.getItem(SAVE_BACKUP_KEYS[0]);
-    if (prevLatest) {
+    if (prevLatest && prevLatest !== serialized) {
       storage.setItem(SAVE_BACKUP_KEYS[1], prevLatest);
     }
     storage.setItem(SAVE_BACKUP_KEYS[0], serialized);

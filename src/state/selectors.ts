@@ -1,4 +1,4 @@
-import { BEAST_MAP, BONDS, COMBO_ULTS, QUESTS } from '../data';
+import { ARTIFACTS, BEAST_MAP, BONDS, COMBO_ULTS, QUESTS } from '../data';
 import {
   computeBeastStats,
   computeTeamPower,
@@ -153,7 +153,11 @@ export function getRedDotSummary(
   const canFreeFastIdle = effectiveState.fastIdleUsesToday === 0;
   const canClaimIdle = computePendingIdleRewards(effectiveState, now).minutes > 0;
 
-  const canForgeArtifact = effectiveState.artifactEssence >= 150;
+  const hasUnmaxedOrUnownedArtifact =
+    effectiveState.artifacts.length < ARTIFACTS.length ||
+    effectiveState.artifacts.some((a) => a.level < 20);
+  const canForgeArtifact =
+    effectiveState.artifactEssence >= 150 && hasUnmaxedOrUnownedArtifact;
   const canUpgradeAnyArtifact = effectiveState.artifacts.some(
     (a) =>
       a.level < 20 &&

@@ -573,8 +573,8 @@ export function sanitizeLoadedState(raw: unknown): GameState {
       });
     }
   }
-  const runes = validRunes.length > 0 ? validRunes : fallback.runes;
-  const runeUidSet = new Set(runes.map((r) => r.uid));
+  const runes = Array.isArray(candidate.runes) ? validRunes : fallback.runes;
+  const runeByUid = new Map(runes.map((r) => [r.uid, r]));
   const usedRuneUids = new Set<string>();
   const equippedRunes: Record<string, Partial<Record<RuneSlot, string>>> = {};
   if (candidate.equippedRunes && typeof candidate.equippedRunes === 'object') {
@@ -585,13 +585,14 @@ export function sanitizeLoadedState(raw: unknown): GameState {
       const cleanedSlots: Partial<Record<RuneSlot, string>> = {};
       for (const slot of VALID_RUNE_SLOTS) {
         const rUid = (slotMap as Partial<Record<RuneSlot, unknown>>)[slot];
+        const runeObj = typeof rUid === 'string' ? runeByUid.get(rUid) : undefined;
         if (
-          typeof rUid === 'string' &&
-          runeUidSet.has(rUid) &&
-          !usedRuneUids.has(rUid)
+          runeObj &&
+          runeObj.slot === slot &&
+          !usedRuneUids.has(runeObj.uid)
         ) {
-          cleanedSlots[slot] = rUid;
-          usedRuneUids.add(rUid);
+          cleanedSlots[slot] = runeObj.uid;
+          usedRuneUids.add(runeObj.uid);
         }
       }
       if (Object.keys(cleanedSlots).length > 0) {
@@ -689,6 +690,10 @@ export function sanitizeLoadedState(raw: unknown): GameState {
     recentBattles = cleanedHistory;
   }
 
+  const validStageIdSet = new Set(CHAPTER_STAGES.map((s) => s.id));
+  const validQuestIdSet = new Set(QUESTS.map((q) => q.id));
+  const validAdventureIdSet = new Set(ADVENTURE_EVENTS.map((a) => a.id));
+
   const sanitized: GameState = {
     version: SAVE_VERSION,
     activeTab:
@@ -708,7 +713,9 @@ export function sanitizeLoadedState(raw: unknown): GameState {
       0,
       maxStageIdx
     ),
-    clearedStageIds: dedupeStrings(candidate.clearedStageIds),
+    clearedStageIds: dedupeStrings(candidate.clearedStageIds).filter((id) =>
+      validStageIdSet.has(id)
+    ),
     towerFloor: toFiniteInt(candidate.towerFloor, fallback.towerFloor, 1),
     worldBossBestDamage: toFiniteInt(
       candidate.worldBossBestDamage,
@@ -733,8 +740,12 @@ export function sanitizeLoadedState(raw: unknown): GameState {
       fallback.totalBossBattles,
       0
     ),
-    claimedQuestIds: dedupeStrings(candidate.claimedQuestIds),
-    completedAdventureIds: dedupeStrings(candidate.completedAdventureIds),
+    claimedQuestIds: dedupeStrings(candidate.claimedQuestIds).filter((id) =>
+      validQuestIdSet.has(id)
+    ),
+    completedAdventureIds: dedupeStrings(candidate.completedAdventureIds).filter(
+      (id) => validAdventureIdSet.has(id)
+    ),
     lastIdleClaimAt: toFiniteNumber(
       candidate.lastIdleClaimAt,
       fallback.lastIdleClaimAt,

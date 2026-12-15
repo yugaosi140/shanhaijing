@@ -426,9 +426,11 @@ export const HomeHub: React.FC<ScreenProps> = ({
     setAdventureModalOpen(false);
   };
 
-  const todayStr = getTodayDateString();
+  const todayStr = getTodayDateString(nowMs);
   const canClaimCheckInToday =
     state.checkInDaysClaimed < 7 && state.lastCheckInDate !== todayStr;
+  const allChaptersCleared =
+    state.clearedStageIds.length >= CHAPTER_STAGES.length;
 
   const handleClaimCheckIn = () => {
     guofengAudio.playClick();
@@ -1086,14 +1088,14 @@ export const HomeHub: React.FC<ScreenProps> = ({
             onClick={handleFastIdle}
           >
             <SparkSealIcon size={12} />
-            灵脉加速 ({state.fastIdleUsesToday === 0 ? '免费' : '50玉'})
+            灵脉加速 ({redDots.canFreeFastIdle ? '免费' : '50玉'})
             {redDots.canFreeFastIdle && <span className="btn-red-dot" />}
           </button>
         </div>
       </section>
 
       {/* Quick Current Stage / Boss Challenge */}
-      {!guideDismissed && (
+      {!guideDismissed && starterDoneCount < starterSteps.length && (
         <section className="gf-panel" data-testid="starter-guide">
           <div className="gf-panel-header" style={{ marginBottom: 6 }}>
             <h3 className="gf-section-title">
@@ -1166,14 +1168,24 @@ export const HomeHub: React.FC<ScreenProps> = ({
             <span
               className="gf-badge"
               style={{
-                background: currentStage.isBoss
-                  ? 'rgba(201, 64, 56, 0.3)'
-                  : 'rgba(230, 194, 120, 0.16)',
-                color: currentStage.isBoss ? '#ff9b92' : 'var(--ink-gold-bright)',
+                background: allChaptersCleared
+                  ? 'rgba(63, 184, 154, 0.25)'
+                  : currentStage.isBoss
+                    ? 'rgba(201, 64, 56, 0.3)'
+                    : 'rgba(230, 194, 120, 0.16)',
+                color: allChaptersCleared
+                  ? 'var(--ink-jade-bright)'
+                  : currentStage.isBoss
+                    ? '#ff9b92'
+                    : 'var(--ink-gold-bright)',
                 border: '1px solid var(--border-gold)',
               }}
             >
-              {currentStage.isBoss ? '章节首领' : `第${currentStage.stageIndex}关`}
+              {allChaptersCleared
+                ? '全章已通关'
+                : currentStage.isBoss
+                  ? '章节首领'
+                  : `第${currentStage.stageIndex}关`}
             </span>
           </div>
 
@@ -1202,7 +1214,7 @@ export const HomeHub: React.FC<ScreenProps> = ({
               onClick={handleQuickChallenge}
             >
               <ArenaIcon size={15} />
-              出战
+              {allChaptersCleared ? '重战' : '出战'}
             </button>
           </div>
         </section>
