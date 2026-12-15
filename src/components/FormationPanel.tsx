@@ -1850,11 +1850,40 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
                       const bestByTemplate = new Map<string, OwnedBeast>();
                       for (const b of state.beasts) {
                         const prev = bestByTemplate.get(b.templateId);
-                        if (
-                          !prev ||
-                          computeBeastStats(b, codexCount).power >
-                            computeBeastStats(prev, codexCount).power
-                        ) {
+                        const bRunes = getBeastEquippedRunes(
+                          b.uid,
+                          state.runes,
+                          state.equippedRunes
+                        );
+                        const bPower = computeBeastStats(
+                          b,
+                          codexCount,
+                          undefined,
+                          undefined,
+                          undefined,
+                          undefined,
+                          undefined,
+                          bRunes,
+                          state.sectTech
+                        ).power;
+                        const prevPower = prev
+                          ? computeBeastStats(
+                              prev,
+                              codexCount,
+                              undefined,
+                              undefined,
+                              undefined,
+                              undefined,
+                              undefined,
+                              getBeastEquippedRunes(
+                                prev.uid,
+                                state.runes,
+                                state.equippedRunes
+                              ),
+                              state.sectTech
+                            ).power
+                          : -1;
+                        if (!prev || bPower > prevPower) {
                           bestByTemplate.set(b.templateId, b);
                         }
                       }

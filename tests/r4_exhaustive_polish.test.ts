@@ -1,16 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
   ADVENTURE_EVENTS,
+  ARTIFACTS,
   BEASTS,
   CHAPTER_STAGES,
   QUESTS,
+  RELICS,
   getWorldBossStage,
 } from '../src/data';
-import { simulateBattle } from '../src/engine';
+import {
+  rollRelicChoices,
+  rollRune,
+  rollSummon,
+  simulateBattle,
+} from '../src/engine';
+import { setBeastSkinAction } from '../src/state/batchActions';
 import {
   claimAdventureChoiceAction,
   claimQuestAction,
   createInitialState,
+  forgeArtifactAction,
   resolveBattleResultAction,
   sanitizeLoadedState,
   sweepStageAction,
@@ -137,6 +146,60 @@ describe('R4 Exhaustive Polish & 32-Beast Coverage Suite', () => {
       expect(snap.totalRounds).toBeLessThanOrEqual(15);
       expect(Number.isFinite(snap.totalDamageDealt)).toBe(true);
       expect(snap.events.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('L-11 & Free-Play Invariant: all 32 beasts, 12 relics, 8 artifacts, 4 rune sets, and 3 skins are 100% locally obtainable without payment or login gates', () => {
+    // 1. All 32 beasts obtainable via gacha (deterministic PRNG, 600 x 10-pulls)
+    let seed = 20260401;
+    const rng = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+    const seenBeasts = new Set<string>();
+    let pity = 0;
+    for (let i = 0; i < 600; i++) {
+      const { results, nextPity } = rollSummon(10, pity, rng);
+      pity = nextPity;
+      for (const r of results) seenBeasts.add(r.templateId);
+    }
+    expect(seenBeasts.size).toBe(BEASTS.length);
+
+    // 2. L-11: All 12 relics obtainable via rapid back-to-back rollRelicChoices calls (no same-ms Date.now seed lock!)
+    const seenRelics = new Set<string>();
+    for (let i = 0; i < 120; i++) {
+      for (const rid of rollRelicChoices([], 3)) {
+        seenRelics.add(rid);
+      }
+    }
+    expect(seenRelics.size).toBe(RELICS.length);
+
+    // 3. All 4 rune sets & 4 slots obtainable via rollRune
+    const seenSets = new Set<string>();
+    const seenSlots = new Set<string>();
+    for (let i = 0; i < 200; i++) {
+      const r = rollRune();
+      seenSets.add(r.setId);
+      seenSlots.add(r.slot);
+    }
+    expect(seenSets.size).toBe(4);
+    expect(seenSlots.size).toBe(4);
+
+    // 4. All 8 artifacts obtainable locally via forgeArtifactAction with free earned essence
+    let artState = { ...createInitialState(), artifactEssence: 100_000 };
+    for (let i = 0; i < 60 && artState.artifacts.length < ARTIFACTS.length; i++) {
+      const res = forgeArtifactAction(artState);
+      expect(res).not.toBeNull();
+      artState = res!.nextState;
+    }
+    expect(artState.artifacts.length).toBe(ARTIFACTS.length);
+
+    // 5. All 3 skins freely switchable with zero payment/unlock gate
+    const bUid = artState.beasts[0].uid;
+    for (const skin of ['classic', 'gilded', 'ink'] as const) {
+      const next = setBeastSkinAction(artState, bUid, skin);
+      expect(next).not.toBeNull();
+      expect(next!.beasts[0].skin).toBe(skin);
     }
   });
 });

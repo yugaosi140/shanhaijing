@@ -191,7 +191,20 @@ async function main() {
     await page.waitForSelector('[data-testid="screen-formation"]');
     await verifyModalEscape(page, '[data-testid="btn-open-lineup-guide"]', 'lineup-guide-modal');
 
-    record('全弹窗 Escape 键关闭与无障碍语义', '8 大核心弹窗全部具备 role="dialog" + aria-modal="true" 并支持 Escape 键一键关闭');
+    // Review P2-1 check: on 430px wide phone, .gf-panel fills phone container cleanly (not capped at 406px)
+    await page.setViewportSize({ width: 430, height: 932 });
+    await page.waitForTimeout(50);
+    const panelWidth430 = await page
+      .locator('[data-testid="screen-formation"] .gf-panel')
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().width);
+    assert(
+      panelWidth430 >= 404,
+      `On 430px phone, .gf-panel should fill container (~410px+), got ${panelWidth430}`
+    );
+    await page.setViewportSize({ width: 412, height: 915 });
+
+    record('全弹窗 Escape 键关闭与无障碍语义+430宽屏面板满宽', `8大弹窗具备dialog语义并支持Escape关闭; 430px宽屏手机.gf-panel宽度=${Math.round(panelWidth430)}px`);
 
     // =========================================================================
     // 2. World Boss Independent Lifetime Counter (totalWorldBossBattles)

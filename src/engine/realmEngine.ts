@@ -6,16 +6,6 @@ import type {
   SecretRealmRun,
 } from '../types/game';
 
-function createPrng(seed: number): () => number {
-  let state = (seed >>> 0) || 1;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 export function generateSecretRealmMap(
   seed?: number,
   previousClears = 0,
@@ -200,7 +190,7 @@ export function rollRelicChoices(
   count = 3,
   rng?: () => number,
 ): string[] {
-  const random = rng ?? createPrng(Date.now());
+  const random = rng ?? Math.random;
   const safeCount = Number.isFinite(count) ? Math.max(1, Math.floor(count)) : 1;
   const ownedSet = new Set(ownedRelicIds);
 

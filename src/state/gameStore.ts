@@ -745,12 +745,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
     saveRollingBackup(stateRef.current);
     const fresh = createInitialState();
     applyMutation(() => fresh);
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(fresh));
-      } catch {
-        // Ignore
-      }
+    if (typeof window === 'undefined') return;
+    try {
+      const storage = window.localStorage;
+      if (!storage) return;
+      storage.setItem(SAVE_STORAGE_KEY, JSON.stringify(fresh));
+    } catch {
+      // Ignore storage quota or SecurityError in strict privacy modes / sandboxed iframes
     }
   }, [applyMutation]);
 

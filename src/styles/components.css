@@ -1826,7 +1826,12 @@
 
 /* === Round 3 Integration Polish === */
 .screen-stack,
-.gf-panel,
+.gf-panel {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .gf-modal {
   box-sizing: border-box;
   min-width: 0;
