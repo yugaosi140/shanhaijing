@@ -16,6 +16,7 @@ import {
   getWorldBossStage,
 } from '../data';
 import { CHAPTER_CHRONICLES } from '../data/metaGuide';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useGameStore } from '../state/gameStore';
 import { simulateStageClearReadiness } from '../strategy';
 import type {
@@ -196,6 +197,11 @@ export const DungeonHub: React.FC<ScreenProps> = ({
       getArenaStageFromRival(nextArenaRival)
     );
   }, [subTab, nextArenaRival, state]);
+
+  const realmMerchantOpen = Boolean(
+    state.secretRealm?.merchantOffers && state.secretRealm.merchantOffers.length > 0
+  );
+  useEscapeKey(realmMerchantOpen, closeRealmMerchant);
 
   const launchBattle = (
     mode: 'stage' | 'tower' | 'boss' | 'realm' | 'arena',
@@ -1045,12 +1051,13 @@ export const DungeonHub: React.FC<ScreenProps> = ({
             <h2 className="gf-section-title">洪荒凶兽讨伐</h2>
             <span
               className="gf-badge"
+              data-testid="world-boss-total-badge"
               style={{
                 background: 'rgba(201,64,56,0.3)',
                 color: '#ff9b92',
               }}
             >
-              已讨伐 {state.totalBossBattles} 次
+              已讨伐 {state.totalWorldBossBattles ?? state.worldBossAttemptsToday} 次
             </span>
           </div>
 
@@ -1750,6 +1757,8 @@ export const DungeonHub: React.FC<ScreenProps> = ({
               <div
                 className="gf-modal-backdrop"
                 data-testid="realm-merchant-modal"
+                role="dialog"
+                aria-modal="true"
                 onClick={() => closeRealmMerchant()}
               >
                 <div className="gf-modal" onClick={(e) => e.stopPropagation()}>

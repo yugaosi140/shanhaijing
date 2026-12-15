@@ -12,6 +12,7 @@ import {
   SKILL_MAP,
 } from '../data';
 import { BEAST_BUILD_GUIDES } from '../data/metaGuide';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import {
   calculateDevourResult,
   calculateRebirthRefund,
@@ -184,6 +185,8 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
   const [evoCeremony, setEvoCeremony] = useState<EvolutionCeremony | null>(
     null
   );
+
+  useEscapeKey(Boolean(evoCeremony), () => setEvoCeremony(null));
 
   useEffect(() => {
     if (focusedBeastUid && state.beasts.some((b) => b.uid === focusedBeastUid)) {
@@ -1736,6 +1739,8 @@ export const BeastRoster: React.FC<ScreenProps> = ({ onNotify }) => {
           <div
             className="gf-evo-overlay"
             data-testid="evolution-celebration-modal"
+            role="dialog"
+            aria-modal="true"
             onClick={() => setEvoCeremony(null)}
           >
             <div className="gf-evo-card" onClick={(e) => e.stopPropagation()}>

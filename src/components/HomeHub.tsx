@@ -24,6 +24,7 @@ import {
   getQuestProgress,
   getTodayDateString,
 } from '../state/gameActions';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useGameStore } from '../state/gameStore';
 import {
   encodeVersionedSaveCode,
@@ -143,6 +144,22 @@ export const HomeHub: React.FC<ScreenProps> = ({
   const [audioDiag, setAudioDiag] = useState<AudioDiagnostics>(() =>
     guofengAudio.getAudioDiagnostics()
   );
+
+  const anyHomeModalOpen =
+    adventureModalOpen ||
+    checkInModalOpen ||
+    saveModalOpen ||
+    sectModalOpen ||
+    scrollModalOpen ||
+    historyModalOpen;
+  useEscapeKey(anyHomeModalOpen, () => {
+    setAdventureModalOpen(false);
+    setCheckInModalOpen(false);
+    setSaveModalOpen(false);
+    setSectModalOpen(false);
+    setScrollModalOpen(false);
+    setHistoryModalOpen(false);
+  });
 
   useEffect(() => {
     setAudioDiag(guofengAudio.getAudioDiagnostics());
@@ -1431,6 +1448,8 @@ export const HomeHub: React.FC<ScreenProps> = ({
         <div
           className="gf-modal-backdrop"
           data-testid="adventure-modal"
+          role="dialog"
+          aria-modal="true"
           onClick={() => setAdventureModalOpen(false)}
         >
           <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
@@ -1520,6 +1539,8 @@ export const HomeHub: React.FC<ScreenProps> = ({
         <div
           className="gf-modal-backdrop"
           data-testid="checkin-modal"
+          role="dialog"
+          aria-modal="true"
           onClick={() => setCheckInModalOpen(false)}
         >
           <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
@@ -1606,6 +1627,8 @@ export const HomeHub: React.FC<ScreenProps> = ({
         <div
           className="gf-modal-backdrop"
           data-testid="save-modal"
+          role="dialog"
+          aria-modal="true"
           onClick={() => setSaveModalOpen(false)}
         >
           <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
@@ -1725,6 +1748,8 @@ export const HomeHub: React.FC<ScreenProps> = ({
         <div
           className="gf-modal-backdrop"
           data-testid="battle-history-modal"
+          role="dialog"
+          aria-modal="true"
           onClick={() => setHistoryModalOpen(false)}
         >
           <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
@@ -1825,6 +1850,8 @@ export const HomeHub: React.FC<ScreenProps> = ({
         <div
           className="gf-modal-backdrop"
           data-testid="shanhai-scroll-modal"
+          role="dialog"
+          aria-modal="true"
           onClick={() => setScrollModalOpen(false)}
         >
           <div className="gf-modal" onClick={(e) => e.stopPropagation()}>
@@ -1863,6 +1890,8 @@ export const HomeHub: React.FC<ScreenProps> = ({
         <div
           className="gf-modal-backdrop"
           data-testid="sect-modal"
+          role="dialog"
+          aria-modal="true"
           onClick={() => setSectModalOpen(false)}
         >
           <div className="gf-modal" onClick={(e) => e.stopPropagation()}>

@@ -611,6 +611,7 @@ export interface GameState {
   towerFloor: number;
   worldBossBestDamage: number;
   worldBossAttemptsToday: number;
+  totalWorldBossBattles?: number;
   pityCounter: number;
   totalSummons: number;
   totalDevours: number;

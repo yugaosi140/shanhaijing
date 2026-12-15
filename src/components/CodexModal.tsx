@@ -13,6 +13,7 @@ import {
   RUNE_SET_MAP,
 } from '../data';
 import { BEAST_BUILD_GUIDES } from '../data/metaGuide';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useGameStore } from '../state/gameStore';
 import { analyzeCollectionGap } from '../strategy';
 import type {
@@ -106,6 +107,8 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [inspectBeast, setInspectBeast] = useState<BeastTemplate | null>(null);
   const [previewStage, setPreviewStage] = useState<EvolutionStage>(0);
+
+  useEscapeKey(Boolean(inspectBeast), () => setInspectBeast(null));
 
   const unlockedSet = useMemo(
     () => new Set(state.codexUnlocked),
@@ -589,6 +592,8 @@ export const CodexModal: React.FC<ScreenProps> = ({ onNotify }) => {
         <div
           className="gf-modal-backdrop"
           data-testid="codex-detail-modal"
+          role="dialog"
+          aria-modal="true"
           onClick={() => setInspectBeast(null)}
         >
           <div className="gf-modal" onClick={(e) => e.stopPropagation()}>

@@ -8,6 +8,7 @@ import {
 import { renderBeastPortraitDataUrl } from '../canvas';
 import { BEAST_MAP } from '../data';
 import { getSummonRateBreakdown } from '../engine';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useGameStore } from '../state/gameStore';
 import type { OwnedBeast, Rarity } from '../types/game';
 import { FACTION_LABELS, RARITY_COLORS } from './BeastCard';
@@ -46,6 +47,8 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
   const [eggImgFailed, setEggImgFailed] = useState(false);
   const timerRef = useRef<number | null>(null);
   const shakingRef = useRef(false);
+
+  useEscapeKey(buyModalOpen, () => setBuyModalOpen(false));
 
   useEffect(() => {
     return () => {
@@ -519,6 +522,8 @@ export const SummonAltar: React.FC<ScreenProps> = ({ onNotify }) => {
         <div
           className="gf-modal-backdrop"
           data-testid="buy-eggs-modal"
+          role="dialog"
+          aria-modal="true"
           onClick={() => setBuyModalOpen(false)}
         >
           <div className="gf-modal" onClick={(e) => e.stopPropagation()}>

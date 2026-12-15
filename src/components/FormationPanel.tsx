@@ -19,6 +19,7 @@ import {
   STANCE_MAP,
 } from '../data';
 import { RECOMMENDED_LINEUPS } from '../data/metaGuide';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import {
   computeBeastStats,
   computeTeamPower,
@@ -95,6 +96,8 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
   );
   const [advisorBrief, setAdvisorBrief] =
     useState<CounterFormationRecommendation | null>(null);
+
+  useEscapeKey(showLineupModal, () => setShowLineupModal(false));
 
   const synergyReport = useMemo(
     () => getFormationSynergyReport(state),
@@ -1391,6 +1394,8 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
         <div
           className="gf-modal-backdrop"
           data-testid="lineup-guide-modal"
+          role="dialog"
+          aria-modal="true"
           onClick={() => setShowLineupModal(false)}
         >
           <div className="gf-modal" onClick={(e) => e.stopPropagation()}>

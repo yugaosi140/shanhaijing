@@ -270,6 +270,7 @@ export function createInitialState(now = Date.now()): GameState {
     towerFloor: 1,
     worldBossBestDamage: 0,
     worldBossAttemptsToday: 0,
+    totalWorldBossBattles: 0,
     pityCounter: 0,
     totalSummons: 0,
     totalDevours: 0,
@@ -725,6 +726,11 @@ export function sanitizeLoadedState(raw: unknown): GameState {
     worldBossAttemptsToday: toFiniteInt(
       candidate.worldBossAttemptsToday,
       fallback.worldBossAttemptsToday,
+      0
+    ),
+    totalWorldBossBattles: toFiniteInt(
+      candidate.totalWorldBossBattles,
+      toFiniteInt(candidate.worldBossAttemptsToday, 0, 0),
       0
     ),
     pityCounter: toFiniteInt(candidate.pityCounter, fallback.pityCounter, 0, 49),
@@ -1750,6 +1756,7 @@ export function resolveBattleResultAction(
           snapshot.totalDamageDealt
         ),
         worldBossAttemptsToday: baseState.worldBossAttemptsToday + 1,
+        totalWorldBossBattles: (baseState.totalWorldBossBattles ?? 0) + 1,
         totalBattlesWon: baseState.totalBattlesWon + (won ? 1 : 0),
         totalBossBattles: baseState.totalBossBattles + 1,
       },
