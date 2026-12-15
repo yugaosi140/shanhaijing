@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getBeastArtUrl, getRelicArtUrl, getSceneArtUrl } from '../assets/artManifest';
 import { guofengAudio } from '../audio';
 import { renderBeastPortraitDataUrl } from '../canvas';
@@ -108,6 +108,38 @@ export const DungeonHub: React.FC<ScreenProps> = ({
   const [selectedChapter, setSelectedChapter] = useState<number>(
     () => currentStage?.chapterIndex ?? 1
   );
+  const prevChapterRef = useRef<number>(currentStage?.chapterIndex ?? 1);
+  const [bossDaySeed, setBossDaySeed] = useState<number>(() =>
+    Math.floor(Date.now() / 86400000)
+  );
+
+  useEffect(() => {
+    const nextChapter = currentStage?.chapterIndex ?? 1;
+    if (nextChapter !== prevChapterRef.current) {
+      prevChapterRef.current = nextChapter;
+      setSelectedChapter(nextChapter);
+    }
+  }, [currentStage?.chapterIndex]);
+
+  useEffect(() => {
+    const syncDaySeed = () => {
+      const nextSeed = Math.floor(Date.now() / 86400000);
+      setBossDaySeed((prev) => (prev === nextSeed ? prev : nextSeed));
+    };
+    const timer = window.setInterval(syncDaySeed, 60000);
+    window.addEventListener('focus', syncDaySeed);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncDaySeed();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', syncDaySeed);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
 
   const chapters = useMemo(() => {
     const map = new Map<number, string>();
@@ -134,7 +166,10 @@ export const DungeonHub: React.FC<ScreenProps> = ({
     [state.towerFloor]
   );
 
-  const bossStage = useMemo(() => getWorldBossStage(), []);
+  const bossStage = useMemo(
+    () => getWorldBossStage(bossDaySeed),
+    [bossDaySeed, state.lastDailyResetDate]
+  );
 
   const currentStageReadiness = useMemo(
     () => (currentStage ? simulateStageClearReadiness(state, currentStage) : null),

@@ -252,7 +252,7 @@ const REALM_ENEMY_POOLS: Record<0 | 1 | 2 | 3 | 4, string[][]> = {
   ],
   4: [
     ['xuanwu', 'taotie', 'kunpeng', 'jiuweihu', 'baize'],
-    ['houtu', 'yinglong', 'donghuangtaiyi', 'zhulong', 'nuwa'],
+    ['qilin', 'yinglong', 'donghuangtaiyi', 'zhuque', 'zhurong'],
     ['taowu', 'xiangliu', 'hundun', 'zhulong', 'gonggong'],
   ],
 };

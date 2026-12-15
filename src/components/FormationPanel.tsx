@@ -254,11 +254,39 @@ export const FormationPanel: React.FC<ScreenProps> = ({ onNotify }) => {
   const sortedBeasts = useMemo(() => {
     const codexCount = state.codexUnlocked.length;
     return [...state.beasts].sort((a, b) => {
-      const pA = computeBeastStats(a, codexCount).power;
-      const pB = computeBeastStats(b, codexCount).power;
+      const eqA = getBeastEquippedRunes(a.uid, state.runes, state.equippedRunes);
+      const eqB = getBeastEquippedRunes(b.uid, state.runes, state.equippedRunes);
+      const pA = computeBeastStats(
+        a,
+        codexCount,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        eqA,
+        state.sectTech
+      ).power;
+      const pB = computeBeastStats(
+        b,
+        codexCount,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        eqB,
+        state.sectTech
+      ).power;
       return pB - pA;
     });
-  }, [state.beasts, state.codexUnlocked.length]);
+  }, [
+    state.beasts,
+    state.codexUnlocked.length,
+    state.runes,
+    state.equippedRunes,
+    state.sectTech,
+  ]);
 
   const handleAutoBest = () => {
     guofengAudio.playClick();

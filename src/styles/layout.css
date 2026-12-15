@@ -294,16 +294,24 @@
 
 .btn-red-dot {
   position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 7px;
-  height: 7px;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #ff9d94 0%, #ef4438 65%, #991812 100%);
   border: 1px solid #ffe4c4;
   animation: redDotBreathe 1.8s ease-in-out infinite;
   pointer-events: none;
   z-index: 3;
+}
+
+.gf-btn:has(.btn-red-dot) {
+  padding-right: 14px;
+}
+
+.gf-btn-sm:has(.btn-red-dot) {
+  padding-right: 13px;
 }
 
 /* Global Toast Stack */
