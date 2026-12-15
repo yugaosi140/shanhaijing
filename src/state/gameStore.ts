@@ -205,11 +205,13 @@ export interface GameStoreContextValue {
 const GameStoreContext = createContext<GameStoreContextValue | null>(null);
 
 function loadPersistedState(): GameState {
-  if (typeof window === 'undefined' || !window.localStorage) {
+  if (typeof window === 'undefined') {
     return createInitialState();
   }
   try {
-    const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
+    const storage = window.localStorage;
+    if (!storage) return createInitialState();
+    const raw = storage.getItem(SAVE_STORAGE_KEY);
     if (!raw) return createInitialState();
     const parsed: unknown = JSON.parse(raw);
     if (
@@ -260,11 +262,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [state.audio]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (typeof window === 'undefined') return;
     try {
-      window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(state));
+      const storage = window.localStorage;
+      if (!storage) return;
+      storage.setItem(SAVE_STORAGE_KEY, JSON.stringify(state));
     } catch {
-      // Ignore storage quota errors
+      // Ignore storage quota or SecurityError in strict privacy modes / sandboxed iframes
     }
   }, [state]);
 
@@ -844,7 +848,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({
   const recoverLatestSaveBackup = useCallback(() => {
     const recovered = recoverLatestBackup();
     if (!recovered) return false;
-    applyMutation(() => recovered);
+    applyMutation((prev) => ({ ...recovered, activeTab: prev.activeTab }));
     return true;
   }, [applyMutation]);
 

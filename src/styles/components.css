@@ -1830,7 +1830,7 @@
 .gf-modal {
   box-sizing: border-box;
   min-width: 0;
-  max-width: 100%;
+  max-width: min(406px, 100%);
 }
 
 /* 1. 预设战阵条 */

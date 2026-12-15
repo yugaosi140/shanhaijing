@@ -647,16 +647,28 @@ export const HomeHub: React.FC<ScreenProps> = ({
 
   const hasUnrunedDeployed = useMemo(() => {
     if (state.runes.length === 0) return false;
-    const usedCount = Object.values(state.equippedRunes).reduce(
-      (sum, slots) => sum + (slots ? Object.keys(slots).length : 0),
-      0
-    );
-    if (usedCount >= state.runes.length) return false;
+    const equippedUidSet = new Set<string>();
+    for (const slots of Object.values(state.equippedRunes)) {
+      if (!slots) continue;
+      for (const rUid of Object.values(slots)) {
+        if (typeof rUid === 'string' && rUid.length > 0) {
+          equippedUidSet.add(rUid);
+        }
+      }
+    }
+    const freeSlots = new Set<'jiao' | 'zhao' | 'yu' | 'jia'>();
+    for (const rune of state.runes) {
+      if (!equippedUidSet.has(rune.uid)) {
+        freeSlots.add(rune.slot);
+      }
+    }
+    if (freeSlots.size === 0) return false;
+    const allSlots: ('jiao' | 'zhao' | 'yu' | 'jia')[] = ['jiao', 'zhao', 'yu', 'jia'];
     return deployedBeasts.some((b) => {
       const slots = state.equippedRunes[b.uid];
-      return !slots || Object.keys(slots).length < 4;
+      return allSlots.some((slot) => !slots?.[slot] && freeSlots.has(slot));
     });
-  }, [deployedBeasts, state.equippedRunes, state.runes.length]);
+  }, [deployedBeasts, state.equippedRunes, state.runes]);
 
   const stewardAction = useMemo(() => {
     if (pendingIdle.minutes >= 480) {

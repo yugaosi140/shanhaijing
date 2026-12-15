@@ -10,15 +10,27 @@ import {
   getSecretRealmStage,
   getTowerStage,
 } from '../src/data';
-import { simulateBattle } from '../src/engine';
+import { calculateRebirthRefund, simulateBattle } from '../src/engine';
 import {
   applyDailyResetIfNeeded,
+  buyEggsAction,
   claimDailyCheckInAction,
   computePendingIdleRewards,
   createInitialState,
+  enhanceRuneAction,
+  levelUpBeastAction,
+  rebirthBeastAction,
   sanitizeLoadedState,
+  starUpBeastAction,
+  upgradeArtifactAction,
+  upgradeSectTechAction,
 } from '../src/state/gameActions';
-import { SAVE_BACKUP_KEYS, saveRollingBackup } from '../src/state/saveManager';
+import {
+  SAVE_BACKUP_KEYS,
+  getSaveDiagnostics,
+  recoverLatestBackup,
+  saveRollingBackup,
+} from '../src/state/saveManager';
 import { getRedDotSummary } from '../src/state/selectors';
 import type { OwnedBeast, OwnedRune } from '../src/types/game';
 
@@ -235,5 +247,73 @@ describe('R3 Long-Horizon Deep Audit Regression Suite', () => {
     expect(simulateBattle(squad, CHAPTER_STAGES[49], 32, 777, opts).winner).toBe('ally');
     expect(simulateBattle(squad, getSecretRealmStage(4, 'boss', 1, 'abyss'), 32, 777, opts).winner).toBe('ally');
     expect(simulateBattle(squad, getTowerStage(50), 32, 777, opts).winner).toBe('ally');
+  });
+
+  it('handles strict-privacy SecurityError on window.localStorage getter without throwing', () => {
+    const origWindow = (globalThis as Record<string, unknown>).window;
+    const lockedWindow = {};
+    Object.defineProperty(lockedWindow, 'localStorage', {
+      get() {
+        throw new Error('SecurityError: The operation is insecure.');
+      },
+    });
+    (globalThis as Record<string, unknown>).window = lockedWindow;
+    try {
+      const s = createInitialState();
+      expect(saveRollingBackup(s)).toBe(false);
+      expect(recoverLatestBackup()).toBeNull();
+      const diag = getSaveDiagnostics(s);
+      expect(diag.hasBackup1).toBe(false);
+      expect(diag.hasBackup2).toBe(false);
+    } finally {
+      if (origWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = origWindow;
+      }
+    }
+  });
+
+  it('enforces max-cap boundaries (Lv.200, 10*, Rune Lv.15, Artifact Lv.20, SectTech Lv.15, rebirth Lv.200, negative/NaN guards)', () => {
+    let state = createInitialState();
+    const bUid = state.beasts[0].uid;
+    const rUid = state.runes[0].uid;
+    state = {
+      ...state,
+      spiritStones: 999_999_999,
+      beastExpPool: 999_999_999,
+      artifactEssence: 999_999,
+      sectContribution: 999_999,
+      jade: 50,
+      beasts: state.beasts.map((b, idx) =>
+        idx === 0 ? { ...b, level: 200, stars: 10, evolution: 3 } : b
+      ),
+      runes: state.runes.map((r, idx) => (idx === 0 ? { ...r, level: 15 } : r)),
+      artifacts: [{ artifactId: 'donghuangzhong', level: 20, shards: 50 }],
+      sectTech: { atkLv: 15, hpLv: 15, idleLv: 15, critLv: 15 },
+    };
+
+    // Maxed caps must safely return null without mutating resources negative
+    expect(levelUpBeastAction(state, bUid, 1)).toBeNull();
+    expect(levelUpBeastAction(state, bUid, -5)).toBeNull();
+    expect(levelUpBeastAction(state, bUid, Number.NaN)).toBeNull();
+    expect(starUpBeastAction(state, bUid)).toBeNull();
+    expect(enhanceRuneAction(state, rUid)).toBeNull();
+    expect(upgradeArtifactAction(state, 'donghuangzhong')).toBeNull();
+    expect(upgradeSectTechAction(state, 'atkLv')).toBeNull();
+    expect(buyEggsAction(state, 1)).toBeNull(); // jade 50 < 100
+    expect(buyEggsAction(state, -3)).toBeNull();
+    expect(buyEggsAction(state, Number.NaN)).toBeNull();
+
+    // Rebirth Lv.200 refunds exact calculateRebirthRefund and resets to Lv.1; second rebirth returns null
+    const expectedRefund = calculateRebirthRefund(state.beasts[0]);
+    expect(expectedRefund.spiritStones).toBeGreaterThan(0);
+    expect(expectedRefund.beastExp).toBeGreaterThan(0);
+    const rebirthed = rebirthBeastAction(state, bUid);
+    expect(rebirthed).not.toBeNull();
+    expect(rebirthed!.spiritStones).toBe(expectedRefund.spiritStones);
+    expect(rebirthed!.beastExp).toBe(expectedRefund.beastExp);
+    expect(rebirthed!.nextState.beasts[0].level).toBe(1);
+    expect(rebirthBeastAction(rebirthed!.nextState, bUid)).toBeNull();
   });
 });

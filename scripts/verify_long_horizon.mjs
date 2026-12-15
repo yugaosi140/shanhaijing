@@ -133,6 +133,16 @@ async function finishBattle(page) {
 
 async function main() {
   assert(fs.existsSync(path.join(DIST_DIR, 'index.html')), `Missing dist/index.html at ${DIST_DIR}`);
+  const swPath = path.join(DIST_DIR, 'sw.js');
+  if (fs.existsSync(swPath)) {
+    const swText = fs.readFileSync(swPath, 'utf8');
+    assert(
+      swText.includes("url.pathname.endsWith('/sw.js')") &&
+        swText.includes("url.pathname.startsWith('/@vite/')") &&
+        swText.includes("url.pathname.startsWith('/src/')"),
+      'dist/sw.js must exclude /sw.js and Vite dev paths from static cache (L-09)'
+    );
+  }
 
   const viteBin = path.join(REPO_ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
   const previewProc = spawn(
@@ -313,6 +323,33 @@ async function main() {
     );
     record('V1老存档迁移/空符印防刷(L-02)/音律持久化', '无头V1存档无损迁移; 全熔炼空符印重载不再刷出6枚初始符印; 静音与35%音量重载保持');
 
+    // Verify Reviewer P2 #3: hasUnrunedDeployed matches specific empty slots against backpack freeSlots
+    const slotMismatchSave = {
+      ...afterEmptyRuneReload,
+      lastIdleClaimAt: Date.now(),
+      runes: [
+        { uid: 'r_j1', slot: 'jiao', setId: 'pojun', rarity: 'SSR', level: 1, mainStat: { atk: 40 }, obtainedAt: Date.now() },
+        { uid: 'r_j2', slot: 'jiao', setId: 'pojun', rarity: 'SSR', level: 1, mainStat: { atk: 40 }, obtainedAt: Date.now() },
+        { uid: 'r_j3_spare', slot: 'jiao', setId: 'pojun', rarity: 'SSR', level: 1, mainStat: { atk: 40 }, obtainedAt: Date.now() },
+      ],
+      equippedRunes: {
+        [afterEmptyRuneReload.formation[0]]: { jiao: 'r_j1' },
+        [afterEmptyRuneReload.formation[1]]: { jiao: 'r_j2' },
+      },
+    };
+    await writeSave(page, slotMismatchSave);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForSelector('[data-testid="screen-home"]');
+    const stewardStrip = page.locator('[data-testid="smart-steward-strip"]');
+    if ((await stewardStrip.count()) > 0) {
+      const stewardText = await stewardStrip.innerText();
+      assert(
+        !stewardText.includes('去配印'),
+        `Steward must NOT prompt 去配印 when spare rune slot (jiao) cannot fit empty slots (zhao/yu/jia), got: ${stewardText}`
+      );
+    }
+    record('灵枢管家符印槽位精准匹配(审校P2)', '出战兽仅缺爪/羽/甲位而背包仅剩闲置角位符印时，不误导提示「去配印」');
+
     // =========================================================================
     // 4. Endgame Maxed-Out Stress Test (50/50 Chapters, 120 Beasts, 120 Runes, 8 Lv.20 Artifacts)
     // =========================================================================
@@ -462,9 +499,9 @@ async function main() {
     assert(formationRedDot === 0, 'Formation tab must NOT have stuck red dot when all 8 artifacts are Lv.20 (L-05)');
     await maybeShot(page, '01_endgame_home_50cleared.png');
 
-    // Sweep ALL tabs at narrow mobile (360x780) & wide desktop (1280x800) with 120 beasts & 120 runes
+    // Sweep ALL tabs at extra-short narrow mobile (360x640) & wide desktop (1280x800) with 120 beasts & 120 runes
     for (const vp of [
-      { label: 'narrow-360', width: 360, height: 780 },
+      { label: 'narrow-360x640', width: 360, height: 640 },
       { label: 'desktop-1280', width: 1280, height: 800 },
     ]) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
@@ -474,14 +511,36 @@ async function main() {
         await page.waitForSelector(`[data-testid="screen-${tab}"]`);
         await assertCleanDom(page, `${vp.label}:${tab}`);
       }
+      // Verify modals stay compact on desktop (<=410px, L-10) and overflow-free on 360x640
+      await page.click('[data-testid="tab-home"]');
+      await page.waitForSelector('[data-testid="screen-home"]');
+      await page.click('[data-testid="btn-save-modal"]');
+      await page.waitForSelector('[data-testid="save-modal"]');
+      const modalWidth = await page.locator('[data-testid="save-modal"] .gf-modal').evaluate((el) => el.getBoundingClientRect().width);
+      assert(modalWidth <= 412, `[${vp.label}] .gf-modal width should be <= 412px (L-10), got ${modalWidth}`);
+      await assertCleanDom(page, `${vp.label}:save-modal`);
+      // Reviewer P2 check: recover backup from HomeHub preserves activeTab='home' even when backup saved on 'dungeon'
       if (vp.label === 'desktop-1280') {
-        await page.click('[data-testid="tab-home"]');
-        await page.waitForSelector('[data-testid="screen-home"]');
+        await page.evaluate((key) => {
+          const cur = JSON.parse(window.localStorage.getItem(key) || '{}');
+          cur.activeTab = 'dungeon';
+          window.localStorage.setItem('shanhai_beasts_h5_backup_1', JSON.stringify(cur));
+        }, SAVE_KEY);
+        await page.click('[data-testid="btn-recover-backup"]');
+        await page.waitForTimeout(80);
+        assert(
+          await page.locator('[data-testid="save-modal"]').isVisible(),
+          'recoverLatestSaveBackup must preserve activeTab=home and keep save-modal mounted'
+        );
+      }
+      await page.click('[aria-label="关闭存档弹窗"]');
+      await page.waitForSelector('[data-testid="save-modal"]', { state: 'detached' });
+      if (vp.label === 'desktop-1280') {
         await maybeShot(page, '02_endgame_desktop_1280x800.png');
       }
     }
     await page.setViewportSize({ width: 412, height: 915 });
-    record('终局满配多端渲染压测(L-05/L-06)', '50/50关显示全章已通关, 8法宝满级无残余红点, 120兽+120符印在360窄屏与1280宽屏全页0溢出/0 NaN');
+    record('终局满配多端与弹窗压测(L-05/L-06/L-10/审校P2)', '50/50全章通关, 8法宝满级0红点, 360x640与1280x800全页及弹窗0溢出且弹窗宽<=412px, 恢复跨页备份保留当前页');
 
     // =========================================================================
     // 5. Large Inventory Stress: Batch Salvage 120 Runes & Batch Devour 120 Beasts
@@ -522,12 +581,24 @@ async function main() {
     // =========================================================================
     // 6. Endgame Live Battles: Ch 10-5 Final Boss, Abyss Secret Realm 5 Layers, Tower 50F, Arena #1
     // =========================================================================
-    // 6a. Ch 10-5 Final Boss replay from HomeHub
+    // 6a. Ch 10-5 Final Boss replay from HomeHub with rapid BattleCanvas controls (pause + speed + replay + skip)
     await page.click('[data-testid="tab-home"]');
     await page.waitForSelector('[data-testid="screen-home"]');
     await page.click('[data-testid="btn-quick-challenge"]');
-    const ch10Res = await finishBattle(page);
-    assert(ch10Res.won, `Expected victory on 10-5 Final Boss, modal: ${ch10Res.modalText}`);
+    await page.waitForSelector('[data-testid="battle-canvas"]', { timeout: 10000 });
+    await page.click('[data-testid="btn-battle-pause"]').catch(() => {});
+    await page.click('[data-testid="btn-battle-speed"]').catch(() => {});
+    await page.click('[data-testid="btn-battle-pause"]').catch(() => {});
+    await page.click('[data-testid="btn-battle-skip"]').catch(() => {});
+    await page.waitForSelector('[data-testid="battle-result-modal"]', { timeout: 25000 });
+    await page.click('[data-testid="btn-battle-replay"]');
+    await page.waitForTimeout(120);
+    await page.click('[data-testid="btn-battle-skip"]').catch(() => {});
+    await page.waitForSelector('[data-testid="battle-result-modal"]', { timeout: 25000 });
+    const ch10ModalText = await page.locator('[data-testid="battle-result-modal"]').innerText();
+    assert(ch10ModalText.includes('凯旋') || ch10ModalText.includes('大获全胜'), `Expected victory on 10-5 Final Boss, modal: ${ch10ModalText}`);
+    await page.click('[data-testid="btn-battle-continue"]');
+    await page.waitForSelector('[data-testid="battle-canvas"]', { state: 'detached', timeout: 8000 });
 
     // 6b. Tower Floor 50 milestone victory -> Floor 51
     await page.click('[data-testid="tab-dungeon"]');
@@ -570,7 +641,7 @@ async function main() {
       'Abyss Secret Realm 5 layers must complete cleanly'
     );
 
-    // 6d. Arena #1 Boss -> rank #1!
+    // 6d. Arena #1 Boss -> rank #1, plus consecutive win at #1 keeps rank #1 & adds medals cleanly!
     await page.click('[data-testid="subtab-arena"]');
     await page.waitForSelector('[data-testid="arena-panel"]');
     await page.click('[data-testid="btn-challenge-arena_r12"]');
@@ -578,7 +649,15 @@ async function main() {
     assert(ar1.won, 'Expected endgame squad victory vs Arena #1');
     const afterAr1 = await readSave(page);
     assert(afterAr1.arenaRank === 1, `Expected arenaRank=1, got ${afterAr1.arenaRank}`);
-    record('终局四大高难实战通关', '10-5鸿蒙终战通关 + 镇妖塔第50层推至51层 + 混沌绝域秘境5层全通 + 演武台登顶第#1名');
+    await page.click('[data-testid="btn-challenge-arena_r12"]');
+    const ar2 = await finishBattle(page);
+    assert(ar2.won, 'Expected consecutive victory vs Arena #1');
+    const afterAr2 = await readSave(page);
+    assert(
+      afterAr2.arenaRank === 1 && afterAr2.arenaMedals > afterAr1.arenaMedals,
+      'Consecutive Arena #1 win must preserve rank #1 and award medals'
+    );
+    record('终局四大高难与战斗连控实战', '10-5终战(暂停/倍速/跳过/重播连控) + 镇妖塔50->51层 + 混沌绝域5层全通 + 演武台#1连胜稳榜');
 
     assert(consoleErrors.length === 0, `Console errors: ${consoleErrors.join('\n')}`);
     assert(pageErrors.length === 0, `Page errors: ${pageErrors.join('\n')}`);

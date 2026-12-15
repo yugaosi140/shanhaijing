@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shanhai-h5-cache-v2';
+const CACHE_NAME = 'shanhai-h5-cache-v3';
 const CORE_SHELL = [
   './',
   './index.html',
@@ -10,6 +10,15 @@ const CORE_SHELL = [
 const STATIC_EXT_RE = /\.(?:js|mjs|css|woff2?|ttf|png|jpe?g|webp|svg|ico|webmanifest)$/i;
 
 function isCacheableStaticRequest(req, url) {
+  if (
+    url.pathname.endsWith('/sw.js') ||
+    url.pathname.startsWith('/@vite/') ||
+    url.pathname.startsWith('/@fs/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
+    return false;
+  }
   if (
     url.pathname.includes('/assets/') ||
     url.pathname.includes('/icons/') ||
