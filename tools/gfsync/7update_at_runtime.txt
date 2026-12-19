@@ -1,0 +1,10 @@
+function(pkt){
+        if(pkt && Number(pkt.id)===9000301 && Array.isArray(pkt.infos) && pkt.infos.some(function(x){return x&&x.key==='schedule';})){
+          // Some 2026 upstream rows use integer ids; the local protobuf codec gives
+          // identical schema values as strings. Normalize only an id copy for UI;
+          // do not mutate the received object, rewards or persisted player state.
+          var normalized={id:9000301,infos:pkt.infos,left_time:pkt.left_time};
+          return rawUpdate.call(this,normalized);
+        }
+        return rawUpdate.apply(this,arguments);
+      }

@@ -7,3 +7,22 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 .e2e-screenshots/
+
+# ---- 山海经 2026 mockserver: exclude official packages, caches, saves, binaries ----
+__pycache__/
+*.pyc
+# official client mirror & 2026 official package (copyrighted, ~3.5GB)
+client/
+tools/gfsync/official_2026/
+tools/gfsync/backups/
+# runtime CDN cache
+mockserver/httpres_cache/
+# player saves & backups (private data)
+mockserver/save_*.json
+mockserver/save_*.json.bak
+*.bak
+# screenshots / probe dumps
+tools/gfsync/*.png
+tools/gfsync/served_inject_probe.js
+# binaries
+*.exe
